@@ -1,17 +1,24 @@
 package dev.elitejar.android;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -22,6 +29,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -70,6 +78,13 @@ public final class MainActivity extends Activity {
     private TextView folderValue;
     private TextView status;
     private TextView log;
+    private LinearLayout resultCard;
+    private TextView resultMessage;
+    private LinearLayout advancedPanel;
+    private TextView advancedToggle;
+    private ProgressBar progress;
+    private SharedPreferences prefs;
+    private String savedJarName;
     private EditText fileName;
     private EditText seed;
     private EditText keep;
@@ -90,9 +105,12 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setBackgroundColor(BG);
 
-        ScrollView root = buildUi();
+        prefs = getSharedPreferences("elitejar", MODE_PRIVATE);
+        LinearLayout root = buildUi();
         root.setBackgroundColor(BG);
         setContentView(root);
+        restorePrefs();
+        setBusy(false);
     }
 
     @Override
@@ -101,38 +119,37 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private ScrollView buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+    private LinearLayout buildUi() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setBackgroundColor(BG);
         int padding = dp(18);
-        root.setPadding(padding, dp(26), padding, dp(32));
+        content.setPadding(padding, dp(26), padding, dp(24));
 
-        root.addView(header());
+        content.addView(header());
 
         TextView tagline = text("Class obfuscator for Fabric mods", 13f, MUTED);
         tagline.setPadding(0, dp(2), 0, dp(4));
-        root.addView(tagline);
+        content.addView(tagline);
 
-        root.addView(inputCard(), spaced(dp(16)));
-        root.addView(outputCard(), spaced(dp(14)));
-        root.addView(optionsCard(), spaced(dp(14)));
-
-        obfuscate = button("OBFUSCATE", true);
-        obfuscate.setOnClickListener(v -> runObfuscation());
-        root.addView(obfuscate, spaced(dp(18)));
-
-        status = text("Pick a mod jar to start", 13f, MUTED);
-        status.setPadding(0, dp(10), 0, 0);
-        root.addView(status);
-
-        root.addView(logCard(), spaced(dp(16)));
+        content.addView(inputCard(), spaced(dp(16)));
+        content.addView(outputCard(), spaced(dp(14)));
+        content.addView(optionsCard(), spaced(dp(14)));
+        content.addView(resultCard(), spaced(dp(14)));
+        content.addView(logCard(), spaced(dp(16)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.addView(root, new ScrollView.LayoutParams(
+        scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return scroll;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(bottomBar());
+        return root;
     }
 
     private LinearLayout header() {
@@ -208,7 +225,28 @@ public final class MainActivity extends Activity {
 
     private LinearLayout optionsCard() {
         LinearLayout card = card();
-        card.addView(section("3 · OPTIONS"));
+        card.addView(section("3 · CLASS ENCRYPTION"));
+
+        RadioGroup layers = new RadioGroup(this);
+        layers.setOrientation(RadioGroup.VERTICAL);
+        layerRadios.add(radio(layers, "Off - keep the original packages\n"
+                + "only the class names change"));
+        layerRadios.add(radio(layers, "Layer 1 - quick\n"
+                + "short names + SHA-256 package paths"));
+        layerRadios.add(radio(layers, "Layer 2 - strongest\n"
+                + "class name = SHA-256 of its bytes"));
+        layerRadios.get(1).setChecked(true);
+        card.addView(layers, spaced(dp(2)));
+
+        advancedToggle = text("▸ Advanced options", 13f, ACCENT);
+        advancedToggle.setPadding(0, dp(14), 0, dp(4));
+        advancedToggle.setClickable(true);
+        advancedToggle.setOnClickListener(v -> toggleAdvanced());
+        card.addView(advancedToggle);
+
+        advancedPanel = new LinearLayout(this);
+        advancedPanel.setOrientation(LinearLayout.VERTICAL);
+        advancedPanel.setVisibility(View.GONE);
 
         LinearLayout seedRow = new LinearLayout(this);
         seedRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -221,35 +259,33 @@ public final class MainActivity extends Activity {
         seed = input("0", InputType.TYPE_CLASS_NUMBER, 0);
         seedRow.addView(seed, new LinearLayout.LayoutParams(dp(120),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(seedRow, spaced(dp(6)));
+        advancedPanel.addView(seedRow, spaced(dp(6)));
 
         autodetect = check("Autodetect keep rules from mod metadata");
         autodetect.setChecked(true);
-        card.addView(autodetect, spaced(dp(10)));
-
-        card.addView(fieldLabel("Class encryption layer"));
-        RadioGroup layers = new RadioGroup(this);
-        layers.setOrientation(RadioGroup.VERTICAL);
-        layerRadios.add(radio(layers, "Off - keep the original packages"));
-        layerRadios.add(radio(layers, "Layer 1 - SHA-256 package paths"));
-        layerRadios.add(radio(layers, "Layer 2 - SHA-256 of each class file (real hash names)"));
-        layerRadios.get(1).setChecked(true);
-        card.addView(layers, spaced(dp(4)));
+        advancedPanel.addView(autodetect, spaced(dp(8)));
 
         dryRun = check("Dry run (write nothing)");
-        card.addView(dryRun, spaced(dp(4)));
+        advancedPanel.addView(dryRun, spaced(dp(2)));
 
-        card.addView(fieldLabel("Keep - one glob or class name per line"));
+        advancedPanel.addView(fieldLabel("Keep - one glob or class name per line"));
         keep = input("com.example.api.*", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 3);
-        card.addView(keep, spaced(dp(6)));
+        advancedPanel.addView(keep, spaced(dp(6)));
 
-        card.addView(fieldLabel("Rename - one glob per line"));
+        advancedPanel.addView(fieldLabel("Rename - one glob per line"));
         rename = input("com.example.internal.*", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2);
-        card.addView(rename, spaced(dp(6)));
+        advancedPanel.addView(rename, spaced(dp(6)));
 
+        card.addView(advancedPanel);
         return card;
+    }
+
+    private void toggleAdvanced() {
+        boolean show = advancedPanel.getVisibility() != View.VISIBLE;
+        advancedPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        advancedToggle.setText(show ? "▾ Advanced options" : "▸ Advanced options");
     }
 
     private LinearLayout logCard() {
@@ -261,6 +297,167 @@ public final class MainActivity extends Activity {
         log.setTextIsSelectable(true);
         card.addView(log, spaced(dp(8)));
         return card;
+    }
+
+    private LinearLayout resultCard() {
+        resultCard = card();
+        resultCard.setVisibility(View.GONE);
+        resultCard.addView(section("RESULT"));
+
+        resultMessage = text("", 13f, TEXT);
+        resultMessage.setTextIsSelectable(true);
+        resultCard.addView(resultMessage, spaced(dp(6)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button share = button("Share jar", false);
+        share.setTextSize(13f);
+        share.setOnClickListener(v -> shareJar());
+        actions.addView(share, weighted(dp(8)));
+
+        Button copy = button("Copy mapping", false);
+        copy.setTextSize(13f);
+        copy.setOnClickListener(v -> copyMapping());
+        actions.addView(copy, weighted(0));
+
+        resultCard.addView(actions, spaced(dp(10)));
+        return resultCard;
+    }
+
+    private LinearLayout.LayoutParams weighted(int rightMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        params.rightMargin = rightMargin;
+        return params;
+    }
+
+    private LinearLayout bottomBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(SURFACE);
+        bar.setPadding(dp(18), dp(10), dp(18), dp(14));
+
+        status = text("Pick a mod jar to start", 12f, MUTED);
+        bar.addView(status, spaced(dp(2)));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.GONE);
+        progress.getIndeterminateDrawable().setColorFilter(ACCENT, PorterDuff.Mode.SRC_IN);
+        bar.addView(progress, spaced(dp(6)));
+
+        obfuscate = button("OBFUSCATE", true);
+        obfuscate.setEnabled(false);
+        obfuscate.setOnClickListener(v -> runObfuscation());
+        bar.addView(obfuscate, spaced(dp(6)));
+        return bar;
+    }
+
+    private void restorePrefs() {
+        seed.setText(prefs.getString("seed", "0"));
+        fileName.setText(prefs.getString("fileName", "mod-obf.jar"));
+        int layer = prefs.getInt("layer", 1);
+        if (layer >= 0 && layer < layerRadios.size()) {
+            layerRadios.get(layer).setChecked(true);
+        }
+
+        String tree = prefs.getString("outputTree", null);
+        if (tree != null) {
+            Uri uri = Uri.parse(tree);
+            for (android.content.UriPermission permission
+                    : getContentResolver().getPersistedUriPermissions()) {
+                if (permission.isWritePermission() && permission.getUri().equals(uri)) {
+                    outputTree = uri;
+                    folderValue.setText(treeLabel(uri));
+                    folderValue.setTextColor(TEXT);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void savePrefs() {
+        prefs.edit()
+                .putString("seed", seed.getText().toString())
+                .putString("fileName", fileName.getText().toString())
+                .putInt("layer", selectedLayerIndex())
+                .apply();
+    }
+
+    private void showResult(String message) {
+        resultMessage.setText(message);
+        resultCard.setVisibility(View.VISIBLE);
+    }
+
+    private void hideResult() {
+        if (resultCard != null) {
+            resultCard.setVisibility(View.GONE);
+        }
+    }
+
+    private void shareJar() {
+        File jar = new File(getCacheDir(), "out.jar");
+        if (!jar.exists()) {
+            appendLog("no jar to share yet");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            Toast.makeText(this, "Sharing needs Android 10 or newer", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String name = savedJarName == null ? "mod-obf.jar" : savedJarName;
+        worker.execute(() -> {
+            try {
+                Uri uri = publishToDownloads(jar, name);
+                ui.post(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("application/java-archive");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "Share jar"));
+                });
+            } catch (Exception e) {
+                ui.post(() -> appendLog("share failed: " + e.getMessage()));
+            }
+        });
+    }
+
+    private Uri publishToDownloads(File source, String name) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "application/java-archive");
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) {
+            throw new IOException("cannot create a Downloads entry");
+        }
+        try (InputStream in = new FileInputStream(source);
+             OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) {
+                throw new IOException("cannot open " + uri);
+            }
+            copyStream(in, out);
+        }
+        values.clear();
+        values.put(MediaStore.Downloads.IS_PENDING, 0);
+        getContentResolver().update(uri, values, null, null);
+        return uri;
+    }
+
+    private void copyMapping() {
+        try {
+            String mapping = new String(java.nio.file.Files.readAllBytes(
+                    new File(getCacheDir(), "out.mapping.txt").toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("elitejar mapping", mapping));
+            Toast.makeText(this, "Mapping copied", Toast.LENGTH_SHORT).show();
+            appendLog("mapping copied to the clipboard");
+        } catch (Exception e) {
+            appendLog("copy failed: " + e.getMessage());
+        }
     }
 
     // ---------------------------------------------------------------- picking
@@ -322,11 +519,13 @@ public final class MainActivity extends Activity {
         String label = treeLabel(uri);
         folderValue.setText(label);
         folderValue.setTextColor(TEXT);
+        prefs.edit().putString("outputTree", uri.toString()).apply();
         appendLog("output folder: " + label);
     }
 
     private void handleInput(Uri uri) {
         String name = displayName(uri);
+        hideResult();
         inputTitle.setText(name);
         inputHint.setText("Reading jar…");
         fileName.setText(suggestName(name));
@@ -417,6 +616,8 @@ public final class MainActivity extends Activity {
         lines(keep).forEach(options.keepPatterns::add);
         lines(rename).forEach(options.renamePatterns::add);
 
+        savePrefs();
+        hideResult();
         setBusy(true);
         status.setText("Working…");
 
@@ -459,6 +660,7 @@ public final class MainActivity extends Activity {
         }
 
         String mappingName = mappingName(jarName);
+        savedJarName = jarName;
         status.setText("Saving…");
         worker.execute(() -> {
             try {
@@ -472,6 +674,7 @@ public final class MainActivity extends Activity {
                     String folder = folderValue.getText().toString();
                     appendLog("saved " + jarName + " + " + mappingName + " to " + folder);
                     status.setText("Saved to " + folder);
+                    showResult("Saved " + jarName + " + " + mappingName + "\nto " + folder);
                     Toast.makeText(this, "Saved " + jarName, Toast.LENGTH_SHORT).show();
                     setBusy(false);
                 });
@@ -524,11 +727,17 @@ public final class MainActivity extends Activity {
     }
 
     private void saveTo(Uri uri, File source, boolean jar) {
+        if (jar) {
+            savedJarName = outputFileName();
+        }
         worker.execute(() -> {
             try {
                 copy(source, uri);
                 ui.post(() -> {
                     appendLog("saved: " + displayName(uri));
+                    if (jar) {
+                        showResult("Saved " + displayName(uri) + "\nto the selected location");
+                    }
                     Toast.makeText(this, jar ? "Jar saved" : "Mapping saved", Toast.LENGTH_SHORT).show();
                     if (jar) {
                         askSaveMapping();
@@ -671,6 +880,9 @@ public final class MainActivity extends Activity {
         obfuscate.setText(value ? "WORKING…" : "OBFUSCATE");
         obfuscate.setTextColor(ready ? ACCENT_INK : MUTED);
         obfuscate.setBackground(rounded(ready ? ACCENT : DISABLED, 16, 0));
+        if (progress != null) {
+            progress.setVisibility(value ? View.VISIBLE : View.GONE);
+        }
     }
 
     private LinearLayout card() {
@@ -729,22 +941,28 @@ public final class MainActivity extends Activity {
         button.setText(label);
         button.setTextColor(TEXT);
         button.setTextSize(14f);
+        button.setLineSpacing(dp(1), 1f);
+        button.setPadding(0, dp(4), 0, dp(4));
         button.setButtonTintList(ColorStateList.valueOf(ACCENT));
         group.addView(button);
         return button;
     }
 
     private ClassLayer selectedLayer() {
+        return switch (selectedLayerIndex()) {
+            case 0 -> ClassLayer.OFF;
+            case 2 -> ClassLayer.LAYER_2;
+            default -> ClassLayer.LAYER_1;
+        };
+    }
+
+    private int selectedLayerIndex() {
         for (int i = 0; i < layerRadios.size(); i++) {
             if (layerRadios.get(i).isChecked()) {
-                return switch (i) {
-                    case 0 -> ClassLayer.OFF;
-                    case 2 -> ClassLayer.LAYER_2;
-                    default -> ClassLayer.LAYER_1;
-                };
+                return i;
             }
         }
-        return ClassLayer.LAYER_1;
+        return 1;
     }
 
     private CheckBox check(String label) {

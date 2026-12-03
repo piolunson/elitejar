@@ -1,7 +1,7 @@
 # εlitεjαr
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.4** — class renaming with
-two encryption layers, that keeps everything the loader needs.
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.5** — class renaming with
+two encryption layers and a UI that stays out of the way, that keeps everything the loader needs.
 
 ## What it does
 
@@ -53,8 +53,21 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 
 ## Desktop GUI
 
-Double-click `elitejar.jar` (or run it with no arguments) to open a window with the same
-options. It needs a graphical environment; without one it prints a message and exits.
+Double-click `elitejar.jar` (or run it with no arguments) to open the window. Drop a mod jar
+anywhere on it (or click the drop zone): the window shows what it detected (loader, name,
+version, class/entrypoint/mixin counts) and where the output will go. Pick a layer and press
+**Obfuscate**. Seed, autodetect, dry-run and the keep/rename globs sit under **Advanced**; the
+log stays collapsed until the first run. The Result card opens the output folder or copies the
+mapping path, and the window remembers the last seed and layer. It needs a graphical
+environment; without one it prints a message and exits.
+
+## Android
+
+`elitejar-<version>.apk` is the same obfuscator on a phone. Pick a jar with the system file
+browser, check the detected summary, choose a layer and press the **Obfuscate** button that
+stays pinned to the bottom of the screen. The Result card can share the jar or copy the
+mapping, and the app remembers the last output folder, file name and layer. Seed, autodetect,
+dry-run, keep and rename live under **Advanced options**.
 
 ## Roadmap
 
@@ -64,9 +77,11 @@ options. It needs a graphical environment; without one it prints a message and e
 - 0.0.3 — hashed package paths from SHA-256 of the new class names ✅
 - 0.0.4 — class encryption layers: layer 1 (package paths) and layer 2 (SHA-256 of the class
   bytes as the class name) ✅
-- 0.0.5 — string encryption
-- 0.0.6 — junk code
-- 0.0.7 — Yarn support
+- 0.0.5 — simpler UI on both platforms: drag & drop, mod summary, collapsed advanced options,
+  result card, sticky action bar ✅
+- 0.0.6 — string encryption
+- 0.0.7 — junk code
+- 0.0.8 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.
