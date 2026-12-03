@@ -110,7 +110,15 @@ elitejar/
 - **Testy**: 3/3 zielone — entrypoint i mixin zachowane, 2 klasy przemianowane, referencje działają po `URLClassLoader`, dry-run nic nie zapisuje, `--keep` chroni klasę.
 - **Sprawdzone ręcznie**: `--help`, brak argumentów (headless), `--dry-run -v` na `core-0.0.0.jar` (10 klas → 10 rename).
 - **Niesprawdzone**: wygląd GUI w oknie (VM bez DISPLAY).
-- **Nie zrobione**: APK, push do GitHuba, release.
+- **Nie zrobione**: APK.
+
+## GitHub
+
+- Repo: **https://github.com/piolunson/elitejar** (publiczne, konto `piolunson`).
+- `main`: commit `Add elitejar 0.0.0: class-renaming obfuscator for Fabric mods`.
+- Tag + release **v0.0.0** z assetem `elitejar.jar` (~1 MB).
+- Uwaga techniczna: git w VM gada z mirrorem GitHuba w formacie **sha256**, a lokalne repo workspace jest **sha1** — `git fetch/push` z workspace nie działa („mismatched algorithms”). Push robiony z klonu w `/tmp` (sha256) przez `git archive | tar -x` + commit + push z `http.extraheader` (token z `GITHUB_TOKEN`, nigdy nie zapisany w pliku).
+- Token: tylko project secret, nie w repo.
 
 ## Status pytań
 
@@ -124,3 +132,4 @@ Q1–Q18 — **wszystkie zamknięte**. Następny krok: czekamy na „pisz" → i
 - 2026-12-03 — token w project secret / branding grecki / keep na razie OK / Swing → D20–D21, R11, definicja 0.0.0. Pytania zamknięte.
 - 2026-12-03 — toolchain gotowy: JDK 21.0.13.1 + Gradle 8.10.2 w `~/.toolchain` (bez roota, tarballe). Czekamy na „pisz".
 - 2026-12-03 — **0.0.0 zaimplementowane**: core + cli + desktop-gui, fat jar, wrapper, 3/3 testy zielone. Szczegóły w sekcji „Stan implementacji".
+- 2026-12-03 — repo `piolunson/elitejar` (publiczne), push `main`, tag i release **v0.0.0** z jarem.
