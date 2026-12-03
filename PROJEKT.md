@@ -35,6 +35,8 @@ instead of using ProGuard/R8.
 | D20 | GitHub token only in project secrets | 2026-12-03 | never in chat, repo or config |
 | D21 | Keep strategy (auto-exclusions) accepted for now | 2026-12-03 | revisit with method/field rename |
 | D22 | **Everything in English** — code, comments, CLI, GUI, docs | 2026-12-03 | |
+| D23 | 0.0.3: renamed classes also **move packages** — path = SHA-256 of their new file names | 2026-12-03 | one new package per original package |
+| D24 | Hash is **per original package**, not per class | 2026-12-03 | keeps package-private/protected access working |
 
 ## Keep strategy (consequence of D17)
 
@@ -126,6 +128,7 @@ elitejar/
 - Release **v0.0.0** with `elitejar.jar` asset.
 - Release **v0.0.1** with `elitejar.jar` + `elitejar-0.0.1.apk`.
 - Release **v0.0.2** with `elitejar.jar` + `elitejar-0.0.2.apk` (mobile refresh).
+- Release **v0.0.3** with `elitejar.jar` + `elitejar-0.0.3.apk` (hashed package paths).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -145,7 +148,12 @@ elitejar/
   plain jar and on a synthetic Fabric jar.
 - Not verified: desktop GUI window visuals and the APK on a real device (VM has no display
   and no emulator). APK was only checked to build and to contain the core classes in its dex.
-- Next: string encryption (0.0.3).
+- 0.0.3 implemented: class paths are obfuscated too. Each renamed class gets a short name
+  (`Helper` → `bs`), then its original package is replaced by a SHA-256 path (`ab/cd`) computed
+  from the new class file names (`bs.java`, ...) of that package. Grouping per original package
+  keeps package-private and protected access intact. `--no-hash-packages` restores the old
+  behaviour; desktop and mobile have a checkbox for it.
+- Next: string encryption (0.0.4).
 
 ## Log
 
@@ -162,3 +170,6 @@ elitejar/
 - 2026-12-03 — 0.0.2: mobile UI rebuilt (dark theme, input picker card, autodetection summary,
   output file name + folder), `ModProfile` added to core, versions bumped, tag + release v0.0.2.
   String encryption moved to 0.0.3.
+- 2026-12-03 — 0.0.3: package paths obfuscated (SHA-256 per original package), `HashPath`,
+  option + checkboxes, tests for path derivation and package-private access, tag + release
+  v0.0.3. String encryption moved to 0.0.4.

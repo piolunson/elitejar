@@ -24,7 +24,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-/** 0.0.0: class renaming that keeps everything Fabric needs. */
+/** Class renaming (with SHA-256 package paths) that keeps everything Fabric needs. */
 public final class Obfuscator {
 
     private Obfuscator() {
@@ -76,20 +76,44 @@ public final class Obfuscator {
 
         Set<String> used = new HashSet<>(kept);
         NameGenerator generator = new NameGenerator(opts.seed);
-        Map<String, String> mapping = new LinkedHashMap<>();
+        Map<String, String> simples = new LinkedHashMap<>();
+        Map<String, List<String>> perPackage = new LinkedHashMap<>();
         for (String name : names) {
             if (kept.contains(name)) {
                 continue;
             }
             String pkg = ClassNames.packageOf(name);
             String simple;
-            String candidate;
             do {
                 simple = generator.next();
-                candidate = pkg.isEmpty() ? simple : pkg + "/" + simple;
-            } while (used.contains(candidate) || NameGenerator.isReserved(simple));
-            used.add(candidate);
-            mapping.put(name, candidate);
+            } while (NameGenerator.isReserved(simple)
+                    || !used.add(opts.hashPackages ? simple
+                    : (pkg.isEmpty() ? simple : pkg + "/" + simple)));
+            simples.put(name, simple);
+            perPackage.computeIfAbsent(pkg, key -> new ArrayList<>()).add(simple + ".java");
+        }
+
+        Map<String, String> packagePaths = new LinkedHashMap<>();
+        Set<String> usedPackages = new HashSet<>();
+        for (Map.Entry<String, List<String>> entry : perPackage.entrySet()) {
+            if (opts.hashPackages) {
+                List<String> fileNames = new ArrayList<>(entry.getValue());
+                fileNames.sort(Comparator.naturalOrder());
+                packagePaths.put(entry.getKey(),
+                        HashPath.packagePath(HashPath.sha256(fileNames), usedPackages));
+            } else {
+                packagePaths.put(entry.getKey(), entry.getKey());
+            }
+        }
+
+        Map<String, String> mapping = new LinkedHashMap<>();
+        for (String name : names) {
+            String simple = simples.get(name);
+            if (simple == null) {
+                continue;
+            }
+            String pkg = packagePaths.get(ClassNames.packageOf(name));
+            mapping.put(name, pkg.isEmpty() ? simple : pkg + "/" + simple);
         }
 
         if (opts.verbose) {
@@ -103,7 +127,9 @@ public final class Obfuscator {
                 }
             }
         }
-        opts.log.accept("classes: " + names.size() + ", kept: " + kept.size() + ", renamed: " + mapping.size());
+        opts.log.accept("classes: " + names.size() + ", kept: " + kept.size()
+                + ", renamed: " + mapping.size()
+                + (opts.hashPackages ? ", packages hashed: " + packagePaths.size() : ""));
 
         Remapper remapper = new MapRemapper(mapping);
         Map<String, byte[]> rewritten = new LinkedHashMap<>();

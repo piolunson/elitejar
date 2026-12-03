@@ -13,11 +13,14 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -48,15 +51,17 @@ class ObfuscatorTest {
         assertTrue(entries.containsKey("com/example/mod/mixin/ExampleMixin.class"), "mixin must be kept");
         assertFalse(entries.containsKey("com/example/mod/Helper.class"), "Helper should be renamed");
         assertFalse(entries.containsKey("com/example/mod/internal/Hidden.class"), "Hidden should be renamed");
-        assertEquals(2, result.renamedCount());
+        assertFalse(entries.containsKey("com/example/mod/internal/Peer.class"), "Peer should be renamed");
+        assertEquals(3, result.renamedCount());
 
         String fabricJson = new String(entries.get("fabric.mod.json"), StandardCharsets.UTF_8);
         assertTrue(fabricJson.contains("com.example.mod.ExampleMod::onInitialize"),
-                "0.0.0 does not rewrite metadata");
+                "metadata is not rewritten");
 
         assertTrue(Files.exists(result.mappingFile()), "mapping.txt must be written");
         String mapping = Files.readString(result.mappingFile());
-        assertTrue(mapping.contains("com.example.mod.Helper -> com.example.mod."));
+        assertTrue(Pattern.compile("(?m)^com\\.example\\.mod\\.Helper -> [0-9a-f]{2}\\.[0-9a-f]{2}\\.[a-z]{1,3}$")
+                .matcher(mapping).find(), "renamed class must move into a hashed package: " + mapping);
 
         try (URLClassLoader loader = new URLClassLoader(
                 new URL[]{result.output().toUri().toURL()},
@@ -65,6 +70,82 @@ class ObfuscatorTest {
             assertEquals("helper-ok", mod.getField("GREETING").get(null),
                     "references to renamed classes must still work");
         }
+    }
+
+    @Test
+    void packagePathsAreHashedAndDeterministic() throws Exception {
+        Path jar = buildFixtureJar();
+
+        ObfuscatorOptions first = new ObfuscatorOptions();
+        first.input = jar;
+        first.output = tmp.resolve("hash-a.jar");
+        ObfuscationResult a = Obfuscator.run(first);
+
+        ObfuscatorOptions second = new ObfuscatorOptions();
+        second.input = jar;
+        second.output = tmp.resolve("hash-b.jar");
+        ObfuscationResult b = Obfuscator.run(second);
+        assertEquals(a.mappings(), b.mappings(), "same seed must give the same names and paths");
+
+        Map<String, byte[]> entries = readJar(a.output());
+        for (Map.Entry<String, String> entry : a.mappings().entrySet()) {
+            assertTrue(entry.getValue().matches("[0-9a-f]{2}/[0-9a-f]{2}/[a-z]{1,3}"),
+                    "unexpected obfuscated name: " + entry.getValue());
+            assertTrue(entries.containsKey(entry.getValue() + ".class"), entry.getValue());
+            assertFalse(entries.containsKey(entry.getKey() + ".class"), entry.getKey());
+        }
+
+        // One hashed package per original package, derived from its new class file names.
+        Map<String, List<String>> perPackage = new TreeMap<>();
+        for (Map.Entry<String, String> entry : a.mappings().entrySet()) {
+            String oldName = entry.getKey();
+            String newName = entry.getValue();
+            String pkg = oldName.contains("/")
+                    ? oldName.substring(0, oldName.lastIndexOf('/'))
+                    : "";
+            perPackage.computeIfAbsent(pkg, key -> new ArrayList<>())
+                    .add(newName.substring(newName.lastIndexOf('/') + 1) + ".java");
+        }
+        assertEquals(2, perPackage.size(), "fixture has two packages with renamed classes");
+
+        for (Map.Entry<String, List<String>> group : perPackage.entrySet()) {
+            List<String> fileNames = new ArrayList<>(group.getValue());
+            Collections.sort(fileNames);
+            StringBuilder text = new StringBuilder();
+            for (String fileName : fileNames) {
+                text.append(fileName).append('\n');
+            }
+            String hex = sha256Hex(text.toString());
+            String expectedPackage = hex.substring(0, 2) + "/" + hex.substring(2, 4);
+
+            for (Map.Entry<String, String> entry : a.mappings().entrySet()) {
+                String oldName = entry.getKey();
+                String pkg = oldName.contains("/")
+                        ? oldName.substring(0, oldName.lastIndexOf('/'))
+                        : "";
+                if (!pkg.equals(group.getKey())) {
+                    continue;
+                }
+                assertTrue(entry.getValue().startsWith(expectedPackage + "/"),
+                        entry.getKey() + " -> " + entry.getValue() + " should live in " + expectedPackage);
+            }
+        }
+    }
+
+    @Test
+    void hashingCanBeDisabledToKeepOriginalPackages() throws Exception {
+        ObfuscatorOptions options = new ObfuscatorOptions();
+        options.input = buildFixtureJar();
+        options.output = tmp.resolve("plain-jar.jar");
+        options.hashPackages = false;
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        Map<String, byte[]> entries = readJar(result.output());
+        assertTrue(result.mappings().get("com/example/mod/Helper").startsWith("com/example/mod/"));
+        assertTrue(result.mappings().get("com/example/mod/internal/Hidden")
+                .startsWith("com/example/mod/internal/"));
+        assertTrue(entries.containsKey(result.mappings().get("com/example/mod/Helper") + ".class"));
     }
 
     @Test
@@ -79,7 +160,7 @@ class ObfuscatorTest {
         assertFalse(result.wroteFiles());
         assertFalse(Files.exists(options.output));
         assertFalse(Files.exists(result.mappingFile()));
-        assertEquals(2, result.renamedCount());
+        assertEquals(3, result.renamedCount());
     }
 
     @Test
@@ -93,8 +174,18 @@ class ObfuscatorTest {
 
         Map<String, byte[]> entries = readJar(result.output());
         assertTrue(entries.containsKey("com/example/mod/internal/Hidden.class"));
+        assertTrue(entries.containsKey("com/example/mod/internal/Peer.class"));
         assertFalse(entries.containsKey("com/example/mod/Helper.class"));
         assertEquals(1, result.renamedCount());
+    }
+
+    private static String sha256Hex(String text) throws Exception {
+        byte[] bytes = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
     }
 
     private Path buildFixtureJar() throws IOException {
@@ -124,6 +215,15 @@ class ObfuscatorTest {
 
                 public final class Hidden {
                     public static String suffix() {
+                        return Peer.tag();
+                    }
+                }
+                """);
+        sources.put("com/example/mod/internal/Peer.java", """
+                package com.example.mod.internal;
+
+                final class Peer {
+                    static String tag() {
                         return "ok";
                     }
                 }

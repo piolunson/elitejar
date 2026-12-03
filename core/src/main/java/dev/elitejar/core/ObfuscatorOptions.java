@@ -30,6 +30,13 @@ public final class ObfuscatorOptions {
     public final List<String> protectedPrefixes = new ArrayList<>(DEFAULT_PROTECTED);
 
     public boolean autodetect = true;
+
+    /**
+     * Renamed classes move into a package path derived from SHA-256 of their new class file names.
+     * Turn off to keep the original packages.
+     */
+    public boolean hashPackages = true;
+
     public long seed = 0L;
     public boolean dryRun = false;
     public boolean verbose = false;

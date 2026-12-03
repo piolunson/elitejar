@@ -14,7 +14,7 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.0.2",
+        version = "elitejar 0.0.3",
         description = "JAR obfuscator (class renaming) for Fabric mods.",
         sortOptions = false
 )
@@ -44,6 +44,10 @@ public final class ObfuscateCommand implements Callable<Integer> {
             description = "Disable keep autodetection from mod metadata.")
     private boolean noAutodetect;
 
+    @Option(names = "--no-hash-packages",
+            description = "Keep the original packages (default: package paths come from SHA-256).")
+    private boolean noHashPackages;
+
     @Option(names = "--seed", paramLabel = "<n>",
             description = "Name generator seed (default 0).")
     private long seed;
@@ -65,6 +69,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.keepPatterns.addAll(keep);
         options.renamePatterns.addAll(rename);
         options.autodetect = !noAutodetect;
+        options.hashPackages = !noHashPackages;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
     private EditText keep;
     private EditText rename;
     private CheckBox autodetect;
+    private CheckBox hashPackages;
     private CheckBox dryRun;
     private Button obfuscate;
 
@@ -222,6 +223,10 @@ public final class MainActivity extends Activity {
         autodetect = check("Autodetect keep rules from mod metadata");
         autodetect.setChecked(true);
         card.addView(autodetect, spaced(dp(10)));
+
+        hashPackages = check("Hash package paths (SHA-256)");
+        hashPackages.setChecked(true);
+        card.addView(hashPackages, spaced(dp(4)));
 
         dryRun = check("Dry run (write nothing)");
         card.addView(dryRun, spaced(dp(4)));
@@ -390,6 +395,7 @@ public final class MainActivity extends Activity {
         options.output = new File(getCacheDir(), "out.jar").toPath();
         options.mappingFile = new File(getCacheDir(), "out.mapping.txt").toPath();
         options.autodetect = autodetect.isChecked();
+        options.hashPackages = hashPackages.isChecked();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;

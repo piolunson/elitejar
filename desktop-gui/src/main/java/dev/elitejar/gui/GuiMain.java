@@ -46,6 +46,7 @@ public final class GuiMain {
         private final JTextField outputField = new JTextField(34);
         private final JTextField seedField = new JTextField("0", 6);
         private final JCheckBox autodetectBox = new JCheckBox("Autodetect keep rules from mod metadata", true);
+        private final JCheckBox hashPackagesBox = new JCheckBox("Hash package paths (SHA-256)", true);
         private final JCheckBox dryRunBox = new JCheckBox("Dry run (write nothing)", false);
         private final JTextArea keepArea = new JTextArea(6, 34);
         private final JTextArea renameArea = new JTextArea(3, 34);
@@ -53,7 +54,7 @@ public final class GuiMain {
         private final JButton runButton = new JButton("Obfuscate");
 
         MainFrame() {
-            super("εlitεjαr 0.0.0");
+            super("εlitεjαr 0.0.3");
             setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             setContentPane(buildContent());
             pack();
@@ -73,6 +74,8 @@ public final class GuiMain {
             JPanel checks = new JPanel();
             checks.setLayout(new BoxLayout(checks, BoxLayout.X_AXIS));
             checks.add(autodetectBox);
+            checks.add(Box.createHorizontalStrut(12));
+            checks.add(hashPackagesBox);
             checks.add(Box.createHorizontalStrut(12));
             checks.add(dryRunBox);
             checks.add(Box.createHorizontalGlue());
@@ -184,6 +187,7 @@ public final class GuiMain {
             options.input = Path.of(input);
             options.output = outputField.getText().isBlank() ? null : Path.of(outputField.getText().trim());
             options.autodetect = autodetectBox.isSelected();
+            options.hashPackages = hashPackagesBox.isSelected();
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
             options.log = this::log;
