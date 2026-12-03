@@ -42,6 +42,11 @@ instead of using ProGuard/R8.
 | D27 | 0.0.5 is a **UI-only refresh** — core and output stay unchanged | 2026-12-03 | drop zone, mod card, Advanced collapsed, result card, sticky action bar |
 | D28 | Android never overwrites: taken names get a numeric prefix | 2026-12-03 | `2name-obf.jar`, `3name-obf.jar`; mapping follows the final jar name |
 | D29 | Brand icon: big teal **ε** with `.jar` underneath | 2026-12-03 | adaptive icon + mipmaps, desktop window icon, `icon.png` in the README |
+| D30 | 0.0.8 is **string encryption** with three strengths | 2026-12-03 | `StringLayer`: off, light, strong (default), insane — only the key schedule differs |
+| D31 | Four **key modes** | 2026-12-03 | `KeyMode`: seed (one key), separate (per group), category (per package), name (from the stage-3 file names) |
+| D32 | Decryptors are **shared and copied** | 2026-12-03 | `--string-group n` files per decryptor; every group gets its own copy in its own hashed package under its own 64-hex name |
+| D33 | Strings are decrypted by a **static call**, not `<clinit>` | 2026-12-03 | generated class, Base64 payload, no bootstrap; concatenation (`indy`) rewritten to a `StringBuilder` chain so literals are encrypted too |
+| D34 | UI is a **four-tab window** | 2026-12-03 | Main / Logs / Themes / Help on desktop and Android; colour and font pickers, help in EN/PL/RU |
 
 ## Keep strategy (consequence of D17)
 
@@ -138,6 +143,7 @@ elitejar/
 - Release **v0.0.5** with `elitejar.jar` + `elitejar-0.0.5.apk` (UI refresh).
 - Release **v0.0.6** with `elitejar.jar` + `elitejar-0.0.6.apk` (Android output polish).
 - Release **v0.0.7** with `elitejar.jar` + `elitejar-0.0.7.apk` (app icon and logo).
+- Release **v0.0.8** with `elitejar.jar` + `elitejar-0.0.8.apk` (string encryption, tabs).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -181,7 +187,21 @@ elitejar/
 - 0.0.7 implemented: brand icon and logo — a large teal ε with `.jar` under it on a dark
   rounded plate. Android gets an adaptive launcher icon plus legacy mipmaps for every density,
   the desktop window gets the same image, and `icon.png` is the logo used in the README.
-- Next: string encryption (0.0.8).
+- 0.0.8 implemented: **string encryption** as stage 4. Every string constant in a method body
+  becomes a Base64 payload decrypted by a generated helper; three strengths (light / strong /
+  insane) change only the key schedule, four key modes (seed / separate / category / name)
+  decide where a group key comes from, and `--string-group` decides how many class files share
+  a decryptor. Each group gets its own decryptor copy in its own hashed package under its own
+  hashed name. Java 9+ `invokedynamic` concatenation is rewritten into a `StringBuilder` chain
+  so concatenated literals are encrypted too. `StringEncryptorTest` covers all strengths, all
+  key modes, layer 2, decryptor sharing and plaintext absence; a CLI smoke run executed an
+  obfuscated `main` and printed the original text. Desktop and Android now have Main / Logs /
+  Themes / Help tabs, colour pickers, font pickers and help in English, Polish and Russian.
+- Found during 0.0.8: the first `StringBuilder` rewrite kept one extra reference per append,
+  which verified fine when the result was returned directly but failed with `VerifyError` when
+  the concatenation was a call argument. Fixed by letting `append` consume and return the
+  builder; the fixture now includes a `println("log-" + who)` case.
+- Next: junk code (0.0.9), then Yarn (0.1.0).
 
 ## Log
 
@@ -213,3 +233,6 @@ elitejar/
 - 2026-12-03 — 0.0.7: app icon and logo (ε + `.jar`) generated as PNGs, adaptive icon and
   mipmaps in the APK, window icon in the desktop jar, README logo; tag + release v0.0.7.
   String encryption moved to 0.0.8.
+- 2026-12-03 — 0.0.8: string encryption (layers, key modes, shared decryptors, indy concat),
+  four-tab UI with themes and trilingual help on desktop and Android, docs updated, tag +
+  release v0.0.8. Next: junk code (0.0.9).

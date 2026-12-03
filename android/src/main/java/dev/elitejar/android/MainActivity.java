@@ -20,6 +20,7 @@ import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.Html;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,11 +29,13 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,22 +54,38 @@ import java.util.concurrent.Executors;
 
 import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.FileNames;
+import dev.elitejar.core.HelpText;
+import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
+import dev.elitejar.core.StringLayer;
 
 public final class MainActivity extends Activity {
 
-    private static final int BG = 0xFF0B0D12;
-    private static final int SURFACE = 0xFF141A24;
-    private static final int FIELD = 0xFF1B2331;
-    private static final int STROKE = 0xFF273143;
-    private static final int ACCENT = 0xFF2DD4BF;
-    private static final int ACCENT_INK = 0xFF062420;
-    private static final int TEXT = 0xFFE9EDF5;
-    private static final int MUTED = 0xFF8B95A9;
-    private static final int DISABLED = 0xFF232B39;
+    /** bg, surface, field, stroke, text, muted, accent, accent ink. */
+    private static final int[][] PALETTES = {
+            {0xFF0B0D12, 0xFF141A24, 0xFF1B2331, 0xFF273143, 0xFFE9EDF5, 0xFF8B95A9,
+                    0xFF2DD4BF, 0xFF062420},
+            {0xFF071A2B, 0xFF0E2740, 0xFF123253, 0xFF1E4468, 0xFFE6F1FB, 0xFF8FA9C2,
+                    0xFF38BDF8, 0xFF03202F},
+            {0xFF0C1A12, 0xFF14261A, 0xFF1B3324, 0xFF2A4633, 0xFFE8F3EA, 0xFF93AE9B,
+                    0xFF4ADE80, 0xFF052310},
+            {0xFF1B1512, 0xFF28201A, 0xFF342A22, 0xFF463A30, 0xFFF7EFE6, 0xFFC0AB98,
+                    0xFFF59E0B, 0xFF2A1B02},
+            {0xFF101114, 0xFF1A1C21, 0xFF23262D, 0xFF33373F, 0xFFEDEFF2, 0xFF9CA3AF,
+                    0xFFE5E7EB, 0xFF111318},
+    };
+
+    private static final String[] PALETTE_NAMES = {"Midnight", "Ocean", "Forest", "Sand", "Mono"};
+
+    private static final int[] ACCENTS = {
+            0xFF2DD4BF, 0xFF38BDF8, 0xFFA78BFA, 0xFFF472B6,
+            0xFFF59E0B, 0xFF4ADE80, 0xFFF87171, 0xFFE5E7EB,
+    };
+
+    private static final String[] FONT_NAMES = {"Default", "Sans serif", "Serif", "Monospace"};
 
     private static final int REQUEST_INPUT = 1;
     private static final int REQUEST_OUTPUT_DIR = 2;
@@ -76,14 +95,34 @@ public final class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
+    // theme
+    private int palette;
+    private int accent;
+    private int fontChoice;
+    private int fontPercent = 100;
+    private float fontScale = 1f;
+    private int bg;
+    private int surface;
+    private int fieldBg;
+    private int stroke;
+    private int textColor;
+    private int mutedColor;
+    private int accentInk;
+
+    private int tab;
+    private FrameLayout host;
+    private final List<ScrollView> tabViews = new ArrayList<>();
+    private final List<TextView> tabButtons = new ArrayList<>();
+    private LinearLayout bottomBarView;
+
     private TextView inputTitle;
     private TextView inputHint;
     private TextView folderValue;
     private TextView folderPath;
     private TextView status;
     private TextView log;
-    private LinearLayout resultCard;
     private TextView resultMessage;
+    private LinearLayout resultCard;
     private LinearLayout advancedPanel;
     private TextView advancedToggle;
     private ProgressBar progress;
@@ -91,12 +130,20 @@ public final class MainActivity extends Activity {
     private String savedJarName;
     private EditText fileName;
     private EditText seed;
+    private EditText stringGroup;
     private EditText keep;
     private EditText rename;
     private CheckBox autodetect;
-    private final List<RadioButton> layerRadios = new ArrayList<>();
     private CheckBox dryRun;
     private Button obfuscate;
+    private final List<RadioButton> layerRadios = new ArrayList<>();
+    private final List<RadioButton> stringRadios = new ArrayList<>();
+    private final List<RadioButton> keyRadios = new ArrayList<>();
+    private final List<RadioButton> paletteRadios = new ArrayList<>();
+    private final List<RadioButton> fontRadios = new ArrayList<>();
+    private final List<RadioButton> helpRadios = new ArrayList<>();
+    private ScrollView logsView;
+    private TextView fontPercentLabel;
 
     private File inputJar;
     private Uri outputTree;
@@ -105,16 +152,28 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setBackgroundColor(BG);
-
         prefs = getSharedPreferences("elitejar", MODE_PRIVATE);
-        LinearLayout root = buildUi();
-        root.setBackgroundColor(BG);
-        setContentView(root);
+        loadTheme();
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        getWindow().getDecorView().setBackgroundColor(bg);
+
+        String savedLog = prefs.getString("log", "");
+        setContentView(buildUi());
         restorePrefs();
+        if (!savedLog.isEmpty() && log != null) {
+            log.setText(savedLog);
+        }
+        selectTab(0);
         setBusy(false);
+    }
+
+    @Override
+    protected void onPause() {
+        if (log != null && prefs != null) {
+            prefs.edit().putString("log", log.getText().toString()).apply();
+        }
+        super.onPause();
     }
 
     @Override
@@ -123,73 +182,187 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private void loadTheme() {
+        palette = Math.max(0, Math.min(PALETTES.length - 1, prefs.getInt("theme.palette", 0)));
+        int[] colors = PALETTES[palette];
+        bg = colors[0];
+        surface = colors[1];
+        fieldBg = colors[2];
+        stroke = colors[3];
+        textColor = colors[4];
+        mutedColor = colors[5];
+        accent = prefs.getInt("theme.accent", colors[6]);
+        accentInk = colors[7];
+        fontChoice = Math.max(0, Math.min(FONT_NAMES.length - 1, prefs.getInt("theme.font", 0)));
+        fontPercent = Math.max(85, Math.min(135, prefs.getInt("theme.scale", 100)));
+        fontScale = fontPercent / 100f;
+    }
+
+    private void saveTheme() {
+        prefs.edit()
+                .putInt("theme.palette", palette)
+                .putInt("theme.accent", accent)
+                .putInt("theme.font", fontChoice)
+                .putInt("theme.scale", fontPercent)
+                .apply();
+    }
+
+    private String fontFamilyName() {
+        return switch (fontChoice) {
+            case 1 -> "sans-serif";
+            case 2 -> "serif";
+            case 3 -> "monospace";
+            default -> null;
+        };
+    }
+
+    private Typeface typeface(int style) {
+        return Typeface.create(fontFamilyName(), style);
+    }
+
+    // ------------------------------------------------------------------ shell
+
     private LinearLayout buildUi() {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundColor(BG);
-        int padding = dp(18);
-        content.setPadding(padding, dp(26), padding, dp(24));
-
-        content.addView(header());
-
-        TextView tagline = text("Class obfuscator for Fabric mods", 13f, MUTED);
-        tagline.setPadding(0, dp(2), 0, dp(4));
-        content.addView(tagline);
-
-        content.addView(inputCard(), spaced(dp(16)));
-        content.addView(outputCard(), spaced(dp(14)));
-        content.addView(optionsCard(), spaced(dp(14)));
-        content.addView(resultCard(), spaced(dp(14)));
-        content.addView(logCard(), spaced(dp(16)));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(content, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.addView(scroll, new LinearLayout.LayoutParams(
+        root.setBackgroundColor(bg);
+
+        root.addView(headerBlock());
+        root.addView(tabBar());
+
+        host = new FrameLayout(this);
+        tabViews.clear();
+        tabViews.add(scroll(mainContent()));
+        tabViews.add(scroll(logsContent()));
+        tabViews.add(scroll(themesContent()));
+        tabViews.add(scroll(helpContent()));
+        logsView = tabViews.get(1);
+        for (ScrollView view : tabViews) {
+            view.setVisibility(View.GONE);
+            host.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        root.addView(host, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(bottomBar());
+
+        bottomBarView = bottomBar();
+        root.addView(bottomBarView);
         return root;
     }
 
-    private LinearLayout header() {
+    private LinearLayout headerBlock() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        int left = dp(18);
+        header.setPadding(left, dp(22), left, dp(10));
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = text("εlitεjαr", 30f, TEXT);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        TextView title = text("\u03B5lit\u03B5j\u03B1r", 30f, textColor);
+        title.setTypeface(typeface(Typeface.BOLD));
         row.addView(title);
-
-        TextView version = text(BuildConfig.VERSION_NAME, 12f, MUTED);
+        TextView version = text(BuildConfig.VERSION_NAME, 12f, mutedColor);
         version.setPadding(dp(10), dp(10), 0, 0);
         row.addView(version);
+        header.addView(row);
 
-        return row;
+        TextView tagline = text("Class + string obfuscator for Fabric mods", 13f, mutedColor);
+        tagline.setPadding(0, dp(2), 0, 0);
+        header.addView(tagline);
+        return header;
+    }
+
+    private LinearLayout tabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(8), 0, dp(8), 0);
+        tabButtons.clear();
+        String[] names = {"Main", "Logs", "Themes", "Help"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView label = text(names[i], 14f, mutedColor);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(12), 0, dp(12));
+            label.setTypeface(typeface(Typeface.NORMAL));
+            label.setOnClickListener(v -> selectTab(index));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tabButtons.add(label);
+            bar.addView(label, params);
+        }
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.addView(bar);
+        View divider = new View(this);
+        divider.setBackgroundColor(stroke);
+        wrapper.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        return wrapper;
+    }
+
+    private ScrollView scroll(LinearLayout content) {
+        ScrollView view = new ScrollView(this);
+        view.setFillViewport(true);
+        view.setBackgroundColor(bg);
+        view.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return view;
+    }
+
+    private void selectTab(int index) {
+        tab = Math.max(0, Math.min(tabViews.size() - 1, index));
+        for (int i = 0; i < tabViews.size(); i++) {
+            tabViews.get(i).setVisibility(i == tab ? View.VISIBLE : View.GONE);
+        }
+        for (int i = 0; i < tabButtons.size(); i++) {
+            boolean selected = i == tab;
+            tabButtons.get(i).setTextColor(selected ? accent : mutedColor);
+            tabButtons.get(i).setTypeface(typeface(selected ? Typeface.BOLD : Typeface.NORMAL));
+        }
+        if (bottomBarView != null) {
+            bottomBarView.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (tab == 1 && logsView != null) {
+            logsView.post(() -> logsView.fullScroll(View.FOCUS_DOWN));
+        }
+        prefs.edit().putInt("tab", tab).apply();
+    }
+
+    // ------------------------------------------------------------------- main
+
+    private LinearLayout mainContent() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(16);
+        content.setPadding(padding, dp(14), padding, dp(24));
+
+        content.addView(inputCard());
+        content.addView(outputCard(), spaced(dp(14)));
+        content.addView(optionsCard(), spaced(dp(14)));
+        content.addView(resultCard(), spaced(dp(14)));
+        return content;
     }
 
     private LinearLayout inputCard() {
         LinearLayout card = card();
-        card.addView(section("1 · INPUT"));
+        card.addView(section("1 \u00B7 INPUT"));
 
         LinearLayout picker = new LinearLayout(this);
         picker.setOrientation(LinearLayout.VERTICAL);
-        picker.setBackground(rounded(FIELD, 14, STROKE));
+        picker.setBackground(rounded(fieldBg, 14, stroke));
         int p = dp(14);
         picker.setPadding(p, p, p, p);
         picker.setClickable(true);
         picker.setFocusable(true);
         picker.setOnClickListener(v -> pickInput());
 
-        inputTitle = text("Choose mod jar", 16f, TEXT);
-        inputTitle.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        inputTitle = text("Choose mod jar", 16f, textColor);
+        inputTitle.setTypeface(typeface(Typeface.BOLD));
         picker.addView(inputTitle);
 
-        inputHint = text("Opens your file browser · .jar files", 12f, MUTED);
+        inputHint = text("Opens your file browser \u00B7 .jar files", 12f, mutedColor);
         inputHint.setPadding(0, dp(4), 0, 0);
         picker.addView(inputHint);
 
@@ -199,7 +372,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout outputCard() {
         LinearLayout card = card();
-        card.addView(section("2 · OUTPUT"));
+        card.addView(section("2 \u00B7 OUTPUT"));
 
         card.addView(fieldLabel("File name"));
         fileName = input("mod-obf.jar", InputType.TYPE_CLASS_TEXT, 0);
@@ -210,22 +383,20 @@ public final class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
-        folderValue = text("Ask on save (file picker)", 13f, MUTED);
+        folderValue = text("Ask on save (file picker)", 13f, mutedColor);
         folderValue.setPadding(0, 0, dp(10), 0);
         row.addView(folderValue, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button change = button("Change", false);
-        change.setTextSize(13f);
+        change.setTextSize(13f * fontScale);
         change.setMinWidth(dp(96));
-        change.setMinimumHeight(dp(40));
-        change.setMinHeight(dp(40));
         change.setOnClickListener(v -> pickOutputFolder());
         row.addView(change);
 
         card.addView(row, spaced(dp(6)));
 
-        folderPath = text("", 11f, MUTED);
+        folderPath = text("", 11f, mutedColor);
         folderPath.setPadding(dp(2), dp(2), 0, 0);
         folderPath.setVisibility(View.GONE);
         card.addView(folderPath);
@@ -234,10 +405,11 @@ public final class MainActivity extends Activity {
 
     private LinearLayout optionsCard() {
         LinearLayout card = card();
-        card.addView(section("3 · CLASS ENCRYPTION"));
+        card.addView(section("3 \u00B7 CLASS ENCRYPTION"));
 
         RadioGroup layers = new RadioGroup(this);
         layers.setOrientation(RadioGroup.VERTICAL);
+        layerRadios.clear();
         layerRadios.add(radio(layers, "Off - keep the original packages\n"
                 + "only the class names change"));
         layerRadios.add(radio(layers, "Layer 1 - quick\n"
@@ -247,8 +419,45 @@ public final class MainActivity extends Activity {
         layerRadios.get(1).setChecked(true);
         card.addView(layers, spaced(dp(2)));
 
-        advancedToggle = text("▸ Advanced options", 13f, ACCENT);
-        advancedToggle.setPadding(0, dp(14), 0, dp(4));
+        card.addView(section("4 \u00B7 STRING ENCRYPTION"), spaced(dp(16)));
+
+        RadioGroup strings = new RadioGroup(this);
+        strings.setOrientation(RadioGroup.VERTICAL);
+        stringRadios.clear();
+        stringRadios.add(radio(strings, "Off - leave every string readable"));
+        stringRadios.add(radio(strings, "Light - one key per payload, Base64"));
+        stringRadios.add(radio(strings, "Strong - the key follows the character index"));
+        stringRadios.add(radio(strings, "Insane - two key stages, reversed payload"));
+        stringRadios.get(2).setChecked(true);
+        card.addView(strings, spaced(dp(2)));
+
+        card.addView(fieldLabel("Key mode"));
+        RadioGroup keys = new RadioGroup(this);
+        keys.setOrientation(RadioGroup.VERTICAL);
+        keyRadios.clear();
+        for (KeyMode mode : KeyMode.values()) {
+            keyRadios.add(radio(keys, mode.label() + " - " + mode.hint()));
+        }
+        keyRadios.get(1).setChecked(true);
+        card.addView(keys);
+
+        LinearLayout groupRow = new LinearLayout(this);
+        groupRow.setOrientation(LinearLayout.HORIZONTAL);
+        groupRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView groupLabel = text("Files per decryptor", 14f, textColor);
+        groupRow.addView(groupLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        stringGroup = input("8", InputType.TYPE_CLASS_NUMBER, 0);
+        groupRow.addView(stringGroup, new LinearLayout.LayoutParams(dp(90),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(groupRow, spaced(dp(10)));
+        TextView groupHint = text("Each group gets its own decryptor in its own hashed package.",
+                11f, mutedColor);
+        groupHint.setPadding(0, dp(4), 0, 0);
+        card.addView(groupHint);
+
+        advancedToggle = text("\u25B8 Advanced options", 13f, accent);
+        advancedToggle.setPadding(0, dp(16), 0, dp(4));
         advancedToggle.setClickable(true);
         advancedToggle.setOnClickListener(v -> toggleAdvanced());
         card.addView(advancedToggle);
@@ -260,11 +469,9 @@ public final class MainActivity extends Activity {
         LinearLayout seedRow = new LinearLayout(this);
         seedRow.setOrientation(LinearLayout.HORIZONTAL);
         seedRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView seedLabel = text("Seed", 14f, TEXT);
+        TextView seedLabel = text("Seed", 14f, textColor);
         seedRow.addView(seedLabel, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
         seed = input("0", InputType.TYPE_CLASS_NUMBER, 0);
         seedRow.addView(seed, new LinearLayout.LayoutParams(dp(120),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -294,18 +501,7 @@ public final class MainActivity extends Activity {
     private void toggleAdvanced() {
         boolean show = advancedPanel.getVisibility() != View.VISIBLE;
         advancedPanel.setVisibility(show ? View.VISIBLE : View.GONE);
-        advancedToggle.setText(show ? "▾ Advanced options" : "▸ Advanced options");
-    }
-
-    private LinearLayout logCard() {
-        LinearLayout card = card();
-        card.addView(section("LOG"));
-
-        log = text("", 11f, MUTED);
-        log.setTypeface(Typeface.MONOSPACE);
-        log.setTextIsSelectable(true);
-        card.addView(log, spaced(dp(8)));
-        return card;
+        advancedToggle.setText(show ? "\u25BE Advanced options" : "\u25B8 Advanced options");
     }
 
     private LinearLayout resultCard() {
@@ -313,7 +509,7 @@ public final class MainActivity extends Activity {
         resultCard.setVisibility(View.GONE);
         resultCard.addView(section("RESULT"));
 
-        resultMessage = text("", 13f, TEXT);
+        resultMessage = text("", 13f, textColor);
         resultMessage.setTextIsSelectable(true);
         resultCard.addView(resultMessage, spaced(dp(6)));
 
@@ -322,12 +518,12 @@ public final class MainActivity extends Activity {
         actions.setGravity(Gravity.CENTER_VERTICAL);
 
         Button share = button("Share jar", false);
-        share.setTextSize(13f);
+        share.setTextSize(13f * fontScale);
         share.setOnClickListener(v -> shareJar());
         actions.addView(share, weighted(dp(8)));
 
         Button copy = button("Copy mapping", false);
-        copy.setTextSize(13f);
+        copy.setTextSize(13f * fontScale);
         copy.setOnClickListener(v -> copyMapping());
         actions.addView(copy, weighted(0));
 
@@ -335,41 +531,314 @@ public final class MainActivity extends Activity {
         return resultCard;
     }
 
-    private LinearLayout.LayoutParams weighted(int rightMargin) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        params.rightMargin = rightMargin;
-        return params;
+    // ------------------------------------------------------------------- logs
+
+    private LinearLayout logsContent() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(16);
+        content.setPadding(padding, dp(14), padding, dp(24));
+
+        LinearLayout card = card();
+        card.addView(section("LOG"));
+
+        log = text("", 11f, mutedColor);
+        log.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
+        log.setTextIsSelectable(true);
+        log.setLineSpacing(dp(2), 1f);
+        card.addView(log, spaced(dp(8)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        Button copy = button("Copy log", false);
+        copy.setTextSize(13f * fontScale);
+        copy.setOnClickListener(v -> {
+            ClipboardManager clipboard =
+                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("elitejar log", log.getText()));
+            Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
+        });
+        actions.addView(copy, weighted(dp(8)));
+
+        Button clear = button("Clear", false);
+        clear.setTextSize(13f * fontScale);
+        clear.setOnClickListener(v -> log.setText(""));
+        actions.addView(clear, weighted(0));
+        card.addView(actions, spaced(dp(10)));
+
+        content.addView(card);
+        return content;
     }
 
-    private LinearLayout bottomBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setBackgroundColor(SURFACE);
-        bar.setPadding(dp(18), dp(10), dp(18), dp(14));
+    // ----------------------------------------------------------------- themes
 
-        status = text("Pick a mod jar to start", 12f, MUTED);
-        bar.addView(status, spaced(dp(2)));
+    private LinearLayout themesContent() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(16);
+        content.setPadding(padding, dp(14), padding, dp(24));
 
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(true);
-        progress.setVisibility(View.GONE);
-        progress.getIndeterminateDrawable().setColorFilter(ACCENT, PorterDuff.Mode.SRC_IN);
-        bar.addView(progress, spaced(dp(6)));
+        LinearLayout paletteCard = card();
+        paletteCard.addView(section("PALETTE"));
+        RadioGroup palettes = new RadioGroup(this);
+        palettes.setOrientation(RadioGroup.VERTICAL);
+        paletteRadios.clear();
+        for (String name : PALETTE_NAMES) {
+            paletteRadios.add(radio(palettes, name));
+        }
+        if (palette >= 0 && palette < paletteRadios.size()) {
+            paletteRadios.get(palette).setChecked(true);
+        }
+        palettes.setOnCheckedChangeListener((group, checkedId) -> {
+            int index = indexOf(paletteRadios, checkedId);
+            if (index < 0 || index == palette) {
+                return;
+            }
+            palette = index;
+            accent = PALETTES[index][6];
+            saveTheme();
+            rebuild();
+        });
+        paletteCard.addView(palettes);
+        content.addView(paletteCard);
 
-        obfuscate = button("OBFUSCATE", true);
-        obfuscate.setEnabled(false);
-        obfuscate.setOnClickListener(v -> runObfuscation());
-        bar.addView(obfuscate, spaced(dp(6)));
-        return bar;
+        LinearLayout accentCard = card();
+        accentCard.addView(section("ACCENT COLOUR"));
+        LinearLayout swatchRow = new LinearLayout(this);
+        swatchRow.setOrientation(LinearLayout.HORIZONTAL);
+        swatchRow.setGravity(Gravity.CENTER_VERTICAL);
+        for (int color : ACCENTS) {
+            Button swatch = new Button(this);
+            swatch.setBackground(rounded(color, 20, 0));
+            swatch.setStateListAnimator(null);
+            swatch.setText(color == accent ? "\u2713" : "");
+            swatch.setTextColor(contrast(color));
+            swatch.setTextSize(15f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, dp(40), 1f);
+            params.rightMargin = dp(6);
+            swatch.setOnClickListener(v -> {
+                accent = color;
+                saveTheme();
+                rebuild();
+            });
+            swatchRow.addView(swatch, params);
+        }
+        accentCard.addView(swatchRow, spaced(dp(12)));
+        content.addView(accentCard, spaced(dp(14)));
+
+        LinearLayout fontCard = card();
+        fontCard.addView(section("FONT"));
+        RadioGroup fonts = new RadioGroup(this);
+        fonts.setOrientation(RadioGroup.VERTICAL);
+        fontRadios.clear();
+        for (String name : FONT_NAMES) {
+            fontRadios.add(radio(fonts, name));
+        }
+        if (fontChoice >= 0 && fontChoice < fontRadios.size()) {
+            fontRadios.get(fontChoice).setChecked(true);
+        }
+        fonts.setOnCheckedChangeListener((group, checkedId) -> {
+            int index = indexOf(fontRadios, checkedId);
+            if (index < 0 || index == fontChoice) {
+                return;
+            }
+            fontChoice = index;
+            saveTheme();
+            rebuild();
+        });
+        fontCard.addView(fonts);
+
+        fontPercentLabel = text("Text size " + fontPercent + "%", 13f, textColor);
+        fontPercentLabel.setPadding(0, dp(14), 0, dp(6));
+        fontCard.addView(fontPercentLabel);
+
+        SeekBar size = new SeekBar(this);
+        size.setMax(50);
+        size.setProgress(fontPercent - 85);
+        size.getProgressDrawable().setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+        size.getThumb().setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) {
+                fontPercent = 85 + value;
+                if (fontPercentLabel != null) {
+                    fontPercentLabel.setText("Text size " + fontPercent + "%");
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                saveTheme();
+                rebuild();
+            }
+        });
+        fontCard.addView(size);
+        content.addView(fontCard, spaced(dp(14)));
+
+        TextView note = text("Changes are applied immediately and remembered.", 11f, mutedColor);
+        note.setPadding(dp(2), dp(14), 0, 0);
+        content.addView(note);
+        return content;
     }
+
+    private int indexOf(List<RadioButton> radios, int checkedId) {
+        for (int i = 0; i < radios.size(); i++) {
+            if (radios.get(i).getId() == checkedId) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // ------------------------------------------------------------------- help
+
+    private LinearLayout helpContent() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(16);
+        content.setPadding(padding, dp(14), padding, dp(24));
+
+        LinearLayout card = card();
+        card.addView(section("HELP"));
+
+        RadioGroup languages = new RadioGroup(this);
+        languages.setOrientation(RadioGroup.HORIZONTAL);
+        helpRadios.clear();
+        for (String language : HelpText.LANGUAGES) {
+            RadioButton button = radio(languages, language);
+            helpRadios.add(button);
+        }
+        int language = Math.max(0, Math.min(HelpText.LANGUAGES.size() - 1,
+                prefs.getInt("help.language", 0)));
+        helpRadios.get(language).setChecked(true);
+        card.addView(languages, spaced(dp(4)));
+
+        TextView page = text("", 13f, textColor);
+        page.setLineSpacing(dp(3), 1f);
+        page.setText(Html.fromHtml(HelpText.html(HelpText.languageId(language)),
+                Html.FROM_HTML_MODE_COMPACT));
+        languages.setOnCheckedChangeListener((group, checkedId) -> {
+            int index = indexOf(helpRadios, checkedId);
+            if (index < 0) {
+                return;
+            }
+            prefs.edit().putInt("help.language", index).apply();
+            page.setText(Html.fromHtml(HelpText.html(HelpText.languageId(index)),
+                    Html.FROM_HTML_MODE_COMPACT));
+        });
+        card.addView(page, spaced(dp(10)));
+
+        content.addView(card);
+        return content;
+    }
+
+    // --------------------------------------------------------------- rebuild
+
+    private void rebuild() {
+        State state = capture();
+        setContentView(buildUi());
+        restore(state);
+        selectTab(state.tab);
+        setBusy(busy);
+    }
+
+    private State capture() {
+        State state = new State();
+        state.tab = tab;
+        state.inputTitle = inputTitle == null ? "Choose mod jar" : inputTitle.getText().toString();
+        state.inputHint = inputHint == null ? "" : inputHint.getText().toString();
+        state.fileName = fileName == null ? "mod-obf.jar" : fileName.getText().toString();
+        state.seed = seed == null ? "0" : seed.getText().toString();
+        state.group = stringGroup == null ? "8" : stringGroup.getText().toString();
+        state.keep = keep == null ? "" : keep.getText().toString();
+        state.rename = rename == null ? "" : rename.getText().toString();
+        state.autodetect = autodetect == null || autodetect.isChecked();
+        state.dryRun = dryRun != null && dryRun.isChecked();
+        state.layer = selectedLayerIndex();
+        state.strings = selectedStringsIndex();
+        state.key = selectedKeyIndex();
+        state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
+        state.log = log == null ? "" : log.getText().toString();
+        state.result = resultMessage == null ? "" : resultMessage.getText().toString();
+        state.resultVisible = resultCard != null && resultCard.getVisibility() == View.VISIBLE;
+        state.advanced = advancedPanel != null && advancedPanel.getVisibility() == View.VISIBLE;
+        return state;
+    }
+
+    private void restore(State state) {
+        inputTitle.setText(state.inputTitle);
+        inputHint.setText(state.inputHint);
+        fileName.setText(state.fileName);
+        seed.setText(state.seed);
+        stringGroup.setText(state.group);
+        keep.setText(state.keep);
+        rename.setText(state.rename);
+        autodetect.setChecked(state.autodetect);
+        dryRun.setChecked(state.dryRun);
+        if (state.layer >= 0 && state.layer < layerRadios.size()) {
+            layerRadios.get(state.layer).setChecked(true);
+        }
+        if (state.strings >= 0 && state.strings < stringRadios.size()) {
+            stringRadios.get(state.strings).setChecked(true);
+        }
+        if (state.key >= 0 && state.key < keyRadios.size()) {
+            keyRadios.get(state.key).setChecked(true);
+        }
+        status.setText(state.status);
+        log.setText(state.log);
+        resultMessage.setText(state.result);
+        resultCard.setVisibility(state.resultVisible ? View.VISIBLE : View.GONE);
+        advancedPanel.setVisibility(state.advanced ? View.VISIBLE : View.GONE);
+        advancedToggle.setText(state.advanced
+                ? "\u25BE Advanced options" : "\u25B8 Advanced options");
+        restoreFolderLabel();
+    }
+
+    private static final class State {
+        int tab;
+        String inputTitle;
+        String inputHint;
+        String fileName;
+        String seed;
+        String group;
+        String keep;
+        String rename;
+        boolean autodetect;
+        boolean dryRun;
+        int layer;
+        int strings;
+        int key;
+        String status;
+        String log;
+        String result;
+        boolean resultVisible;
+        boolean advanced;
+    }
+
+    // -------------------------------------------------------------- prefs
 
     private void restorePrefs() {
         seed.setText(prefs.getString("seed", "0"));
         fileName.setText(prefs.getString("fileName", "mod-obf.jar"));
+        stringGroup.setText(prefs.getString("stringGroup", "8"));
+
         int layer = prefs.getInt("layer", 1);
         if (layer >= 0 && layer < layerRadios.size()) {
             layerRadios.get(layer).setChecked(true);
+        }
+        int strings = prefs.getInt("strings", StringLayer.STRONG.id());
+        if (strings >= 0 && strings < stringRadios.size()) {
+            stringRadios.get(strings).setChecked(true);
+        }
+        int key = prefs.getInt("stringKey", KeyMode.SEPARATE.ordinal());
+        if (key >= 0 && key < keyRadios.size()) {
+            keyRadios.get(key).setChecked(true);
         }
 
         String tree = prefs.getString("outputTree", null);
@@ -379,12 +848,18 @@ public final class MainActivity extends Activity {
                     : getContentResolver().getPersistedUriPermissions()) {
                 if (permission.isWritePermission() && permission.getUri().equals(uri)) {
                     outputTree = uri;
-                    folderValue.setText(treeLabel(uri));
-                    folderValue.setTextColor(TEXT);
-                    showFolderPath(uri);
                     break;
                 }
             }
+        }
+        restoreFolderLabel();
+    }
+
+    private void restoreFolderLabel() {
+        if (outputTree != null) {
+            folderValue.setText(treeLabel(outputTree));
+            folderValue.setTextColor(textColor);
+            showFolderPath(outputTree);
         }
     }
 
@@ -392,7 +867,10 @@ public final class MainActivity extends Activity {
         prefs.edit()
                 .putString("seed", seed.getText().toString())
                 .putString("fileName", fileName.getText().toString())
+                .putString("stringGroup", stringGroup.getText().toString())
                 .putInt("layer", selectedLayerIndex())
+                .putInt("strings", selectedStringsIndex())
+                .putInt("stringKey", selectedKeyIndex())
                 .apply();
     }
 
@@ -528,7 +1006,7 @@ public final class MainActivity extends Activity {
         outputTree = uri;
         String label = treeLabel(uri);
         folderValue.setText(label);
-        folderValue.setTextColor(TEXT);
+        folderValue.setTextColor(textColor);
         showFolderPath(uri);
         prefs.edit().putString("outputTree", uri.toString()).apply();
         appendLog("output folder: " + label + " (" + treePath(uri) + ")");
@@ -538,10 +1016,10 @@ public final class MainActivity extends Activity {
         String name = displayName(uri);
         hideResult();
         inputTitle.setText(name);
-        inputHint.setText("Reading jar…");
+        inputHint.setText("Reading jar\u2026");
         fileName.setText(suggestName(name));
         setBusy(true);
-        status.setText("Reading jar…");
+        status.setText("Reading jar\u2026");
 
         worker.execute(() -> {
             try {
@@ -577,23 +1055,23 @@ public final class MainActivity extends Activity {
         StringBuilder text = new StringBuilder(profile.loader());
         String label = profile.modName().isBlank() ? profile.modId() : profile.modName();
         if (!label.isBlank()) {
-            text.append(" · ").append(label);
+            text.append(" \u00B7 ").append(label);
         }
         if (!profile.version().isBlank()) {
             text.append(' ').append(profile.version());
         }
         text.append('\n').append(profile.classCount()).append(" classes");
         if (!profile.kept().isEmpty()) {
-            text.append(" · ").append(profile.kept().size()).append(" kept automatically");
+            text.append(" \u00B7 ").append(profile.kept().size()).append(" kept automatically");
         }
         if (profile.entrypointCount() > 0) {
-            text.append(" · ").append(profile.entrypointCount()).append(" entrypoints");
+            text.append(" \u00B7 ").append(profile.entrypointCount()).append(" entrypoints");
         }
         if (profile.mixinCount() > 0) {
-            text.append(" · ").append(profile.mixinCount()).append(" mixin configs");
+            text.append(" \u00B7 ").append(profile.mixinCount()).append(" mixin configs");
         }
         if (!profile.accessWidener().isBlank()) {
-            text.append(" · access widener");
+            text.append(" \u00B7 access widener");
         }
         if (!profile.isMod()) {
             text.append("\nNo fabric.mod.json - plain jar, classes renamed without metadata rules");
@@ -614,6 +1092,9 @@ public final class MainActivity extends Activity {
         options.mappingFile = new File(getCacheDir(), "out.mapping.txt").toPath();
         options.autodetect = autodetect.isChecked();
         options.layer = selectedLayer();
+        options.strings = selectedStrings();
+        options.stringKey = selectedKeyMode();
+        options.stringGroupSize = groupSize();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -630,7 +1111,7 @@ public final class MainActivity extends Activity {
         savePrefs();
         hideResult();
         setBusy(true);
-        status.setText("Working…");
+        status.setText("Working\u2026");
 
         worker.execute(() -> {
             try {
@@ -670,7 +1151,7 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        status.setText("Saving…");
+        status.setText("Saving\u2026");
         worker.execute(() -> {
             try {
                 Uri jarUri = createDocument("application/java-archive", jarName);
@@ -775,7 +1256,8 @@ public final class MainActivity extends Activity {
                         savedJarName = savedName;
                         showResult("Saved " + savedName + "\nto the selected location");
                     }
-                    Toast.makeText(this, jar ? "Jar saved" : "Mapping saved", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, jar ? "Jar saved" : "Mapping saved",
+                            Toast.LENGTH_SHORT).show();
                     if (jar) {
                         askSaveMapping();
                     } else {
@@ -928,33 +1410,69 @@ public final class MainActivity extends Activity {
         busy = value;
         boolean ready = inputJar != null && !value;
         obfuscate.setEnabled(ready);
-        obfuscate.setText(value ? "WORKING…" : "OBFUSCATE");
-        obfuscate.setTextColor(ready ? ACCENT_INK : MUTED);
-        obfuscate.setBackground(rounded(ready ? ACCENT : DISABLED, 16, 0));
+        obfuscate.setText(value ? "WORKING\u2026" : "OBFUSCATE");
+        obfuscate.setTextColor(ready ? accentInk : mutedColor);
+        obfuscate.setBackground(rounded(ready ? accent : blend(surface, bg, 0.35f), 16, 0));
         if (progress != null) {
             progress.setVisibility(value ? View.VISIBLE : View.GONE);
         }
     }
 
+    private int blend(int first, int second, float ratio) {
+        float inverse = 1f - ratio;
+        int red = Math.round(Color.red(first) * ratio + Color.red(second) * inverse);
+        int green = Math.round(Color.green(first) * ratio + Color.green(second) * inverse);
+        int blue = Math.round(Color.blue(first) * ratio + Color.blue(second) * inverse);
+        return Color.rgb(red, green, blue);
+    }
+
+    private int contrast(int color) {
+        double luminance = (0.299 * Color.red(color) + 0.587 * Color.green(color)
+                + 0.114 * Color.blue(color)) / 255.0;
+        return luminance > 0.55 ? Color.BLACK : Color.WHITE;
+    }
+
+    private LinearLayout bottomBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(surface);
+        bar.setPadding(dp(18), dp(10), dp(18), dp(14));
+
+        status = text("Pick a mod jar to start", 12f, mutedColor);
+        bar.addView(status, spaced(dp(2)));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.GONE);
+        progress.getIndeterminateDrawable().setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+        bar.addView(progress, spaced(dp(6)));
+
+        obfuscate = button("OBFUSCATE", true);
+        obfuscate.setEnabled(false);
+        obfuscate.setOnClickListener(v -> runObfuscation());
+        bar.addView(obfuscate, spaced(dp(6)));
+        return bar;
+    }
+
     private LinearLayout card() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackground(rounded(SURFACE, 18, STROKE));
+        layout.setBackground(rounded(surface, 18, stroke));
         int p = dp(16);
         layout.setPadding(p, p, p, p);
         return layout;
     }
 
     private TextView section(String text) {
-        TextView view = text(text, 11f, MUTED);
+        TextView view = text(text, 11f, mutedColor);
         view.setLetterSpacing(0.14f);
-        view.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        view.setTypeface(typeface(Typeface.BOLD));
         view.setPadding(0, 0, 0, dp(10));
         return view;
     }
 
     private TextView fieldLabel(String text) {
-        TextView view = text(text, 12f, MUTED);
+        TextView view = text(text, 12f, mutedColor);
         view.setPadding(0, dp(12), 0, dp(6));
         return view;
     }
@@ -962,19 +1480,21 @@ public final class MainActivity extends Activity {
     private TextView text(String value, float size, int color) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(size);
+        view.setTextSize(size * fontScale);
         view.setTextColor(color);
+        view.setTypeface(typeface(Typeface.NORMAL));
         return view;
     }
 
     private EditText input(String hint, int inputType, int minLines) {
         EditText view = new EditText(this);
         view.setHint(hint);
-        view.setHintTextColor(MUTED);
-        view.setTextColor(TEXT);
-        view.setTextSize(15f);
+        view.setHintTextColor(mutedColor);
+        view.setTextColor(textColor);
+        view.setTextSize(15f * fontScale);
+        view.setTypeface(typeface(Typeface.NORMAL));
         view.setInputType(inputType);
-        view.setBackground(rounded(FIELD, 12, STROKE));
+        view.setBackground(rounded(fieldBg, 12, stroke));
         int ph = dp(12);
         int pv = dp(10);
         view.setPadding(ph, pv, ph, pv);
@@ -990,11 +1510,12 @@ public final class MainActivity extends Activity {
     private RadioButton radio(RadioGroup group, String label) {
         RadioButton button = new RadioButton(this);
         button.setText(label);
-        button.setTextColor(TEXT);
-        button.setTextSize(14f);
+        button.setTextColor(textColor);
+        button.setTextSize(14f * fontScale);
+        button.setTypeface(typeface(Typeface.NORMAL));
         button.setLineSpacing(dp(1), 1f);
         button.setPadding(0, dp(4), 0, dp(4));
-        button.setButtonTintList(ColorStateList.valueOf(ACCENT));
+        button.setButtonTintList(ColorStateList.valueOf(accent));
         group.addView(button);
         return button;
     }
@@ -1008,20 +1529,57 @@ public final class MainActivity extends Activity {
     }
 
     private int selectedLayerIndex() {
-        for (int i = 0; i < layerRadios.size(); i++) {
-            if (layerRadios.get(i).isChecked()) {
+        return selectedIndex(layerRadios, 1);
+    }
+
+    private StringLayer selectedStrings() {
+        return switch (selectedStringsIndex()) {
+            case 0 -> StringLayer.OFF;
+            case 1 -> StringLayer.LIGHT;
+            case 3 -> StringLayer.INSANE;
+            default -> StringLayer.STRONG;
+        };
+    }
+
+    private int selectedStringsIndex() {
+        return selectedIndex(stringRadios, 2);
+    }
+
+    private KeyMode selectedKeyMode() {
+        int index = selectedIndex(keyRadios, KeyMode.SEPARATE.ordinal());
+        KeyMode[] modes = KeyMode.values();
+        return index >= 0 && index < modes.length ? modes[index] : KeyMode.SEPARATE;
+    }
+
+    private int selectedKeyIndex() {
+        return selectedIndex(keyRadios, KeyMode.SEPARATE.ordinal());
+    }
+
+    private int selectedIndex(List<RadioButton> radios, int fallback) {
+        for (int i = 0; i < radios.size(); i++) {
+            if (radios.get(i).isChecked()) {
                 return i;
             }
         }
-        return 1;
+        return fallback;
+    }
+
+    private int groupSize() {
+        try {
+            int value = Integer.parseInt(stringGroup.getText().toString().trim());
+            return Math.max(1, Math.min(256, value));
+        } catch (NumberFormatException e) {
+            return 8;
+        }
     }
 
     private CheckBox check(String label) {
         CheckBox box = new CheckBox(this);
         box.setText(label);
-        box.setTextColor(TEXT);
-        box.setTextSize(14f);
-        box.setButtonTintList(ColorStateList.valueOf(ACCENT));
+        box.setTextColor(textColor);
+        box.setTextSize(14f * fontScale);
+        box.setTypeface(typeface(Typeface.NORMAL));
+        box.setButtonTintList(ColorStateList.valueOf(accent));
         return box;
     }
 
@@ -1029,10 +1587,11 @@ public final class MainActivity extends Activity {
         Button view = new Button(this);
         view.setText(label);
         view.setAllCaps(false);
-        view.setTextSize(15f);
+        view.setTextSize(15f * fontScale);
+        view.setTypeface(typeface(Typeface.NORMAL));
         view.setStateListAnimator(null);
-        view.setTextColor(primary ? ACCENT_INK : TEXT);
-        view.setBackground(rounded(primary ? ACCENT : FIELD, 14, primary ? 0 : STROKE));
+        view.setTextColor(primary ? accentInk : textColor);
+        view.setBackground(rounded(primary ? accent : fieldBg, 14, primary ? 0 : stroke));
         view.setPadding(dp(18), dp(12), dp(18), dp(12));
         view.setMinHeight(dp(48));
         view.setGravity(Gravity.CENTER);
@@ -1054,6 +1613,13 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.topMargin = topMargin;
+        return params;
+    }
+
+    private LinearLayout.LayoutParams weighted(int rightMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        params.rightMargin = rightMargin;
         return params;
     }
 

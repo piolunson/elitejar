@@ -75,6 +75,8 @@ public final class Obfuscator {
         }
 
         ClassLayer layer = opts.layer != null ? opts.layer : ClassLayer.LAYER_1;
+        StringLayer stringLayer = opts.strings != null ? opts.strings : StringLayer.OFF;
+        KeyMode keyMode = opts.stringKey != null ? opts.stringKey : KeyMode.SEPARATE;
         Set<String> used = new HashSet<>(kept);
         Set<String> contentNames = new HashSet<>();
         NameGenerator generator = new NameGenerator(opts.seed);
@@ -139,17 +141,31 @@ public final class Obfuscator {
 
         Remapper remapper = new MapRemapper(mapping);
         Map<String, byte[]> rewritten = new LinkedHashMap<>();
+        Map<String, String> entryKeyByClass = new LinkedHashMap<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
             ClassEntry ce = toClassEntry(entry.getKey());
             if (ce != null) {
                 String newInternal = mapping.getOrDefault(ce.internalName(), ce.internalName());
-                rewritten.put(ce.versionPrefix() + newInternal + ".class",
-                        remapClass(entry.getValue(), remapper));
+                String entryKey = ce.versionPrefix() + newInternal + ".class";
+                entryKeyByClass.put(ce.internalName(), entryKey);
+                rewritten.put(entryKey, remapClass(entry.getValue(), remapper));
             } else if ("META-INF/MANIFEST.MF".equals(entry.getKey())) {
                 rewritten.put(entry.getKey(), remapManifest(entry.getValue(), mapping));
             } else {
                 rewritten.put(entry.getKey(), entry.getValue());
             }
+        }
+
+        if (stringLayer != StringLayer.OFF) {
+            Map<String, String> finalNames = new LinkedHashMap<>();
+            for (String name : names) {
+                finalNames.put(name, mapping.getOrDefault(name, name));
+            }
+            StringEncryptor.Stats strings = StringEncryptor.run(rewritten, entryKeyByClass,
+                    finalNames, opts, stringLayer);
+            opts.log.accept("strings: " + strings.encryptedStrings + " encrypted in "
+                    + strings.groups + " groups, " + strings.decryptors + " decryptors \u00B7 "
+                    + stringLayer.label() + " \u00B7 key mode: " + keyMode.label());
         }
 
         if (opts.dryRun) {
@@ -197,7 +213,7 @@ public final class Obfuscator {
         return detected.get(name);
     }
 
-    private static boolean isProtected(String internalName, List<String> prefixes) {
+    static boolean isProtected(String internalName, List<String> prefixes) {
         for (String raw : prefixes) {
             if (raw == null || raw.isBlank()) {
                 continue;

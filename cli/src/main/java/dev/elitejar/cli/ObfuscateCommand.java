@@ -1,9 +1,11 @@
 package dev.elitejar.cli;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
+import dev.elitejar.core.StringLayer;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -15,8 +17,8 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.0.7",
-        description = "JAR obfuscator (class renaming) for Fabric mods.",
+        version = "elitejar 0.0.8",
+        description = "JAR obfuscator (class renaming + string encryption) for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
@@ -54,8 +56,24 @@ public final class ObfuscateCommand implements Callable<Integer> {
             description = "Deprecated alias for --layer off.")
     private boolean noHashPackages;
 
+    @Option(names = "--strings", paramLabel = "<off|light|strong|insane>", defaultValue = "strong",
+            description = "String encryption strength (stage 4): light = one key, "
+                    + "strong = index-keyed, insane = two-stage key schedule, off = readable.")
+    private String strings = "strong";
+
+    @Option(names = "--string-key", paramLabel = "<seed|separate|category|name>",
+            defaultValue = "separate",
+            description = "Key mode of the string decryptors: seed = one key for the jar, "
+                    + "separate = one per group, category = one per package, "
+                    + "name = from the obfuscated file names.")
+    private String stringKey = "separate";
+
+    @Option(names = "--string-group", paramLabel = "<n>", defaultValue = "8",
+            description = "How many class files share one decryptor (default 8).")
+    private int stringGroup = 8;
+
     @Option(names = "--seed", paramLabel = "<n>",
-            description = "Name generator seed (default 0).")
+            description = "Name generator and key seed (default 0).")
     private long seed;
 
     @Option(names = "--dry-run",
@@ -69,10 +87,18 @@ public final class ObfuscateCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         ClassLayer classLayer;
+        StringLayer stringLayer;
+        KeyMode keyMode;
         try {
             classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
+            stringLayer = StringLayer.fromId(strings);
+            keyMode = KeyMode.fromId(stringKey);
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
+            return 2;
+        }
+        if (stringGroup < 1) {
+            System.err.println("error: --string-group must be 1 or more");
             return 2;
         }
 
@@ -84,6 +110,9 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.renamePatterns.addAll(rename);
         options.autodetect = !noAutodetect;
         options.layer = classLayer;
+        options.strings = stringLayer;
+        options.stringKey = keyMode;
+        options.stringGroupSize = stringGroup;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

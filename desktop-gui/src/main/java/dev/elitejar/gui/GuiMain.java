@@ -1,10 +1,13 @@
 package dev.elitejar.gui;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.HelpText;
+import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
+import dev.elitejar.core.StringLayer;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -12,6 +15,10 @@ import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JColorChooser;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JEditorPane;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -19,8 +26,11 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
@@ -28,6 +38,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -48,15 +59,16 @@ import java.awt.event.WindowEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 
 /**
- * Desktop window: drop a jar, pick how strong the renaming should be, run it and
- * take the files. Advanced settings stay collapsed until they are needed.
+ * Desktop window with four tabs: the run itself, the full log, themes (colours and fonts) and
+ * a trilingual help page.
  */
 public final class GuiMain {
 
@@ -79,9 +91,27 @@ public final class GuiMain {
 
     private static final class MainFrame extends JFrame {
 
-        private static final Color MUTED = new Color(0x6B7280);
-        private static final Color CARD = new Color(0xF6F8FB);
+        private static final String CARD = "elitejar.card";
+        private static final String MUTED = "elitejar.muted";
+        private static final String ACCENT = "elitejar.accent";
+        private static final String FONT = "elitejar.font";
 
+        // theme
+        private Color background = new Color(0xFFFFFF);
+        private Color surface = new Color(0xF6F8FB);
+        private Color textColor = new Color(0x111827);
+        private Color mutedColor = new Color(0x6B7280);
+        private Color accentColor = new Color(0x0F766E);
+        private String fontFamily = Font.SANS_SERIF;
+        private int fontSize = 13;
+
+        // shell
+        private final JTabbedPane tabs = new JTabbedPane();
+        private final JButton runButton = new JButton("Obfuscate");
+        private final JProgressBar progress = new JProgressBar();
+        private final JLabel status = new JLabel("Pick a mod jar to start");
+
+        // main tab
         private final JLabel dropTitle = new JLabel("Drop a mod jar here");
         private final JLabel dropHint = new JLabel("or click to choose a file");
         private final JLabel modName = new JLabel("No jar selected");
@@ -93,28 +123,47 @@ public final class GuiMain {
         private final JCheckBox dryRunBox = new JCheckBox("Dry run (write nothing)");
         private final JTextArea keepArea = new JTextArea(4, 40);
         private final JTextArea renameArea = new JTextArea(2, 40);
-        private final JTextArea logArea = new JTextArea(9, 70);
-        private final JRadioButton layerOff =
-                new JRadioButton("<html><b>Off</b> - keep the original packages, "
-                        + "<span style='color:#6B7280'>only class names change</span></html>");
+        private final JRadioButton layerOff = new JRadioButton(
+                "<html><b>Off</b> - original packages, only class names change</html>");
         private final JRadioButton layer1 = new JRadioButton(
-                "<html><b>Layer 1 - quick</b> - "
-                        + "<span style='color:#6B7280'>short names + SHA-256 package paths</span></html>",
-                true);
+                "<html><b>Layer 1 - quick</b> - short names + SHA-256 package paths</html>", true);
         private final JRadioButton layer2 = new JRadioButton(
-                "<html><b>Layer 2 - strongest</b> - "
-                        + "<span style='color:#6B7280'>class name = SHA-256 of its bytes</span></html>");
-        private final JButton runButton = new JButton("Obfuscate");
+                "<html><b>Layer 2 - strongest</b> - the class name is the SHA-256 of its bytes"
+                        + "</html>");
+        private final JRadioButton stringOff = new JRadioButton(
+                "<html><b>Off</b> - leave every string readable</html>");
+        private final JRadioButton stringLight = new JRadioButton(
+                "<html><b>Light</b> - one key per payload, Base64</html>");
+        private final JRadioButton stringStrong = new JRadioButton(
+                "<html><b>Strong</b> - the key follows the character index</html>", true);
+        private final JRadioButton stringInsane = new JRadioButton(
+                "<html><b>Insane</b> - two key stages and a reversed payload</html>");
+        private final JComboBox<KeyMode> keyModeBox = new JComboBox<>(KeyMode.values());
+        private final JSpinner groupSpinner =
+                new JSpinner(new SpinnerNumberModel(8, 1, 256, 1));
         private final JButton advancedToggle = new JButton("\u25B8 Advanced");
-        private final JButton logToggle = new JButton("\u25B8 Log");
         private final JPanel advancedPanel = new JPanel();
-        private final JPanel logPanel = new JPanel();
-        private final JProgressBar progress = new JProgressBar();
-        private final JLabel status = new JLabel("Pick a mod jar to start");
         private final JPanel resultPanel = new JPanel();
         private final JLabel resultLabel = new JLabel(" ");
         private final JButton openFolderButton = new JButton("Open folder");
         private final JButton copyMappingButton = new JButton("Copy mapping path");
+
+        // logs tab
+        private final JTextArea logArea = new JTextArea(18, 90);
+        private final JCheckBox autoScroll = new JCheckBox("Scroll with new lines", true);
+
+        // themes tab
+        private final JButton backgroundSwatch = new JButton("Background");
+        private final JButton surfaceSwatch = new JButton("Cards");
+        private final JButton textSwatch = new JButton("Text");
+        private final JButton accentSwatch = new JButton("Accent");
+        private final JComboBox<String> fontChooser = new JComboBox<>();
+        private final JSpinner fontSizer = new JSpinner(new SpinnerNumberModel(13, 9, 28, 1));
+
+        // help tab
+        private final JComboBox<String> helpLanguage = new JComboBox<>();
+        private final JEditorPane helpPane = new JEditorPane("text/html", "");
+
         private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
         private Path input;
@@ -123,12 +172,8 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.0.7");
-            try {
-                prefs = Preferences.userRoot().node("dev/elitejar/gui");
-            } catch (RuntimeException ignored) {
-                prefs = null;
-            }
+            super("\u03B5lit\u03B5j\u03B1r 0.0.8");
+            loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
                 @Override
@@ -138,9 +183,10 @@ public final class GuiMain {
             });
             setContentPane(buildContent());
             applyWindowIcon();
-            restorePrefs();
-            setMinimumSize(new Dimension(720, 560));
-            setSize(840, 720);
+            applyTheme();
+            restoreRunPrefs();
+            setMinimumSize(new Dimension(760, 600));
+            setSize(900, 780);
             setLocationRelativeTo(null);
             setBusy(false);
         }
@@ -159,53 +205,272 @@ public final class GuiMain {
 
         private JPanel buildContent() {
             JPanel content = new JPanel(new BorderLayout());
-            content.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            tags();
+            tabs.addTab("Main", mainTab());
+            tabs.addTab("Logs", logsTab());
+            tabs.addTab("Themes", themesTab());
+            tabs.addTab("Help", helpTab());
+            tabs.setBorder(BorderFactory.createEmptyBorder(8, 10, 0, 10));
+            content.add(tabs, BorderLayout.CENTER);
+            content.add(actionBar(), BorderLayout.SOUTH);
+            installDropTarget(content);
+            return content;
+        }
 
+        private void tags() {
+            dropTitle.putClientProperty(FONT, "title");
+            modName.putClientProperty(FONT, "title");
+            status.putClientProperty(FONT, "title");
+            dropHint.putClientProperty(MUTED, Boolean.TRUE);
+            modDetails.putClientProperty(MUTED, Boolean.TRUE);
+            outputLabel.putClientProperty(MUTED, Boolean.TRUE);
+            advancedToggle.putClientProperty(ACCENT, Boolean.TRUE);
+            advancedToggle.putClientProperty(FONT, "small");
+            autoScroll.putClientProperty(MUTED, Boolean.TRUE);
+            helpLanguage.putClientProperty(FONT, "small");
+            helpPane.putClientProperty(FONT, "html");
+        }
+
+        private JPanel mainTab() {
             JPanel body = new JPanel();
             body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-            body.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
+            body.setBorder(BorderFactory.createEmptyBorder(16, 18, 18, 18));
 
             JLabel brand = new JLabel("\u03B5lit\u03B5j\u03B1r");
             brand.setFont(brand.getFont().deriveFont(Font.BOLD, 26f));
+            brand.putClientProperty(FONT, "brand");
             addLeft(body, brand, 0);
-            JLabel tagline = new JLabel("Class obfuscator for Fabric mods \u00B7 0.0.7");
-            tagline.setForeground(MUTED);
-            addLeft(body, tagline, 14);
 
-            addLeft(body, dropZone(), 10);
-            addLeft(body, summaryPanel(), 16);
-            addLeft(body, encryptionPanel(), 14);
-            addLeft(body, outputRow(), 14);
-            addLeft(body, advancedSection(), 10);
-            addLeft(body, logSection(), 10);
-            addLeft(body, resultPanel(), 0);
+            JLabel tagline = new JLabel("Class + string obfuscator for Fabric mods \u00B7 0.0.8");
+            tagline.putClientProperty(MUTED, Boolean.TRUE);
+            addLeft(body, tagline, 12);
+
+            addLeft(body, dropZone(), 12);
+            addLeft(body, summaryPanel(), 14);
+            addLeft(body, classPanel(), 12);
+            addLeft(body, stringPanel(), 10);
+            addLeft(body, outputRow(), 12);
+            addLeft(body, advancedSection(), 8);
+            addLeft(body, resultPanel(), 8);
 
             JScrollPane scroll = new JScrollPane(body);
             scroll.setBorder(BorderFactory.createEmptyBorder());
             scroll.getVerticalScrollBar().setUnitIncrement(16);
-            content.add(scroll, BorderLayout.CENTER);
-            content.add(actionBar(), BorderLayout.SOUTH);
-
             installDropTarget(body);
-            return content;
+            return wrapTab(scroll);
+        }
+
+        private JPanel wrapTab(JComponent component) {
+            JPanel panel = new JPanel(new BorderLayout());
+            panel.setBorder(BorderFactory.createEmptyBorder());
+            panel.add(component, BorderLayout.CENTER);
+            return panel;
+        }
+
+        private JPanel logsTab() {
+            JPanel panel = new JPanel(new BorderLayout(0, 8));
+            panel.setBorder(BorderFactory.createEmptyBorder(14, 16, 16, 16));
+
+            JPanel actions = new JPanel();
+            actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
+            JButton copy = new JButton("Copy log");
+            copy.addActionListener(event -> Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(logArea.getText()), null));
+            JButton clear = new JButton("Clear");
+            clear.addActionListener(event -> logArea.setText(""));
+            actions.add(copy);
+            actions.add(Box.createHorizontalStrut(8));
+            actions.add(clear);
+            actions.add(Box.createHorizontalStrut(16));
+            actions.add(autoScroll);
+            actions.add(Box.createHorizontalGlue());
+            panel.add(actions, BorderLayout.NORTH);
+
+            logArea.setEditable(false);
+            logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            logArea.putClientProperty(FONT, "mono");
+            JScrollPane scroll = new JScrollPane(logArea);
+            scroll.setBorder(BorderFactory.createLineBorder(mutedColor));
+            panel.add(scroll, BorderLayout.CENTER);
+            return panel;
+        }
+
+        private JPanel themesTab() {
+            JPanel body = new JPanel();
+            body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+            body.setBorder(BorderFactory.createEmptyBorder(16, 18, 18, 18));
+
+            JLabel title = new JLabel("Colours");
+            title.putClientProperty(FONT, "title");
+            addLeft(body, title, 0);
+
+            JLabel hint = new JLabel("Every change applies immediately and is remembered.");
+            hint.putClientProperty(MUTED, Boolean.TRUE);
+            addLeft(body, hint, 10);
+
+            JPanel presets = new JPanel();
+            presets.setLayout(new BoxLayout(presets, BoxLayout.X_AXIS));
+            JButton light = new JButton("Light");
+            light.addActionListener(event -> preset(new Color(0xFFFFFF), new Color(0xF6F8FB),
+                    new Color(0x111827), new Color(0x0F766E)));
+            JButton dark = new JButton("Dark");
+            dark.addActionListener(event -> preset(new Color(0x0B0D12), new Color(0x141A24),
+                    new Color(0xE9EDF5), new Color(0x2DD4BF)));
+            JButton slate = new JButton("Slate");
+            slate.addActionListener(event -> preset(new Color(0x1E293B), new Color(0x273449),
+                    new Color(0xF1F5F9), new Color(0x60A5FA)));
+            presets.add(light);
+            presets.add(Box.createHorizontalStrut(8));
+            presets.add(dark);
+            presets.add(Box.createHorizontalStrut(8));
+            presets.add(slate);
+            presets.add(Box.createHorizontalGlue());
+            addLeft(body, presets, 14);
+
+            addLeft(body, colorRow("Background", backgroundSwatch, "Background colour",
+                    value -> background = value), 14);
+            addLeft(body, colorRow("Cards", surfaceSwatch, "Card colour",
+                    value -> surface = value), 8);
+            addLeft(body, colorRow("Text", textSwatch, "Text colour",
+                    value -> textColor = value), 8);
+            addLeft(body, colorRow("Accent", accentSwatch, "Accent colour",
+                    value -> accentColor = value), 8);
+
+            JLabel fontTitle = new JLabel("Font");
+            fontTitle.putClientProperty(FONT, "title");
+            addLeft(body, fontTitle, 22);
+
+            JPanel fontRow = new JPanel();
+            fontRow.setLayout(new BoxLayout(fontRow, BoxLayout.X_AXIS));
+            fontRow.add(new JLabel("Family "));
+            populateFonts();
+            fontChooser.setMaximumSize(new Dimension(280, 28));
+            fontChooser.addActionListener(event -> {
+                Object selected = fontChooser.getSelectedItem();
+                if (selected != null) {
+                    fontFamily = selected.toString();
+                    applyTheme();
+                    savePrefs();
+                }
+            });
+            fontRow.add(fontChooser);
+            fontRow.add(Box.createHorizontalStrut(18));
+            fontRow.add(new JLabel("Size "));
+            fontSizer.addChangeListener(event -> {
+                fontSize = (Integer) fontSizer.getValue();
+                applyTheme();
+                savePrefs();
+            });
+            fontRow.add(fontSizer);
+            fontRow.add(Box.createHorizontalGlue());
+            fontRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+            addLeft(body, fontRow, 10);
+
+            JPanel resetRow = new JPanel();
+            resetRow.setLayout(new BoxLayout(resetRow, BoxLayout.X_AXIS));
+            JButton reset = new JButton("Reset");
+            reset.addActionListener(event -> preset(new Color(0xFFFFFF), new Color(0xF6F8FB),
+                    new Color(0x111827), new Color(0x0F766E)));
+            resetRow.add(reset);
+            resetRow.add(Box.createHorizontalGlue());
+            addLeft(body, resetRow, 20);
+
+            JScrollPane scroll = new JScrollPane(body);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            return wrapTab(scroll);
+        }
+
+        private void populateFonts() {
+            String[] available =
+                    GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+            List<String> families = new ArrayList<>();
+            if (available.length == 0) {
+                families.addAll(List.of(Font.SANS_SERIF, Font.SERIF, Font.MONOSPACED,
+                        Font.DIALOG));
+            } else {
+                families.addAll(List.of(available));
+            }
+            if (!families.contains(fontFamily)) {
+                families.add(0, fontFamily);
+            }
+            for (String family : families) {
+                fontChooser.addItem(family);
+            }
+            fontChooser.setSelectedItem(fontFamily);
+        }
+
+        private JPanel colorRow(String label, JButton swatch, String title,
+                                Consumer<Color> setter) {
+            JPanel row = new JPanel();
+            row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+            JLabel name = new JLabel(label);
+            name.setPreferredSize(new Dimension(130, 26));
+            name.setMaximumSize(new Dimension(130, 26));
+            row.add(name);
+
+            swatch.setPreferredSize(new Dimension(150, 30));
+            swatch.setMaximumSize(new Dimension(150, 30));
+            swatch.setOpaque(true);
+            swatch.setContentAreaFilled(true);
+            swatch.setFocusPainted(false);
+            swatch.addActionListener(event -> {
+                Color picked = JColorChooser.showDialog(this, title, swatch.getBackground());
+                if (picked != null) {
+                    setter.accept(picked);
+                    applyTheme();
+                    savePrefs();
+                }
+            });
+            row.add(swatch);
+            row.add(Box.createHorizontalGlue());
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+            return row;
+        }
+
+        private JPanel helpTab() {
+            JPanel panel = new JPanel(new BorderLayout(0, 10));
+            panel.setBorder(BorderFactory.createEmptyBorder(14, 16, 16, 16));
+
+            JPanel languageRow = new JPanel();
+            languageRow.setLayout(new BoxLayout(languageRow, BoxLayout.X_AXIS));
+            languageRow.add(new JLabel("Language "));
+            for (String language : HelpText.LANGUAGES) {
+                helpLanguage.addItem(language);
+            }
+            helpLanguage.addActionListener(event -> {
+                helpPane.setText(HelpText.html(
+                        HelpText.languageId(helpLanguage.getSelectedIndex())));
+                helpPane.setCaretPosition(0);
+            });
+            languageRow.add(helpLanguage);
+            languageRow.add(Box.createHorizontalGlue());
+            panel.add(languageRow, BorderLayout.NORTH);
+
+            helpPane.setEditable(false);
+            helpPane.setContentType("text/html");
+            helpPane.setText(HelpText.html("en"));
+            helpPane.setCaretPosition(0);
+            JScrollPane scroll = new JScrollPane(helpPane);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.getVerticalScrollBar().setUnitIncrement(16);
+            panel.add(scroll, BorderLayout.CENTER);
+            return panel;
         }
 
         private JPanel dropZone() {
-            JPanel card = new JPanel();
+            JPanel card = cardPanel();
             card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-            card.setBackground(CARD);
-            card.setOpaque(true);
+            card.setBackground(surface);
             card.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(0xC7CDD6), 1, true),
                     BorderFactory.createEmptyBorder(18, 18, 18, 18)));
             dropTitle.setFont(dropTitle.getFont().deriveFont(Font.BOLD, 16f));
             dropTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
-            dropHint.setForeground(MUTED);
             dropHint.setAlignmentX(Component.CENTER_ALIGNMENT);
             card.add(dropTitle);
             card.add(Box.createVerticalStrut(4));
             card.add(dropHint);
-            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 98));
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
             card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             card.addMouseListener(new MouseAdapter() {
                 @Override
@@ -221,30 +486,69 @@ public final class GuiMain {
             JPanel panel = new JPanel();
             panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
             modName.setFont(modName.getFont().deriveFont(Font.BOLD, 15f));
-            modDetails.setForeground(MUTED);
             panel.add(modName);
             panel.add(Box.createVerticalStrut(2));
             panel.add(modDetails);
             return panel;
         }
 
-        private JPanel encryptionPanel() {
-            JPanel panel = new JPanel();
+        private JPanel classPanel() {
+            JPanel panel = cardPanel();
             panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-            panel.setBorder(BorderFactory.createTitledBorder("Class encryption"));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(0xE2E6EC)),
+                    BorderFactory.createTitledBorder("Stages 1-3 \u00B7 class encryption")));
             ButtonGroup group = new ButtonGroup();
             for (JRadioButton radio : List.of(layerOff, layer1, layer2)) {
                 group.add(radio);
                 panel.add(radio);
             }
-            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 108));
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 116));
+            return panel;
+        }
+
+        private JPanel stringPanel() {
+            JPanel panel = cardPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(0xE2E6EC)),
+                    BorderFactory.createTitledBorder(
+                            "Stage 4 \u00B7 string encryption")));
+            ButtonGroup group = new ButtonGroup();
+            for (JRadioButton radio : List.of(stringOff, stringLight, stringStrong, stringInsane)) {
+                group.add(radio);
+                panel.add(radio);
+            }
+
+            JPanel keyRow = new JPanel();
+            keyRow.setLayout(new BoxLayout(keyRow, BoxLayout.X_AXIS));
+            keyRow.add(new JLabel("Key mode "));
+            keyModeBox.setMaximumSize(new Dimension(340, 28));
+            keyRow.add(keyModeBox);
+            keyRow.add(Box.createHorizontalGlue());
+            keyRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+            panel.add(Box.createVerticalStrut(4));
+            panel.add(keyRow);
+
+            JPanel groupRow = new JPanel();
+            groupRow.setLayout(new BoxLayout(groupRow, BoxLayout.X_AXIS));
+            groupRow.add(new JLabel("Files per decryptor "));
+            groupRow.add(groupSpinner);
+            groupRow.add(Box.createHorizontalStrut(14));
+            JLabel hint = new JLabel("every group gets its own decryptor in its own hashed package");
+            hint.putClientProperty(MUTED, Boolean.TRUE);
+            groupRow.add(hint);
+            groupRow.add(Box.createHorizontalGlue());
+            groupRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+            panel.add(groupRow);
+
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 210));
             return panel;
         }
 
         private JPanel outputRow() {
             JPanel row = new JPanel();
             row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
-            outputLabel.setForeground(MUTED);
             row.add(outputLabel);
             row.add(Box.createHorizontalGlue());
             JButton change = new JButton("Change");
@@ -260,9 +564,13 @@ public final class GuiMain {
             advancedToggle.setAlignmentX(Component.LEFT_ALIGNMENT);
             advancedToggle.setContentAreaFilled(false);
             advancedToggle.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
-            advancedToggle.setForeground(new Color(0x0F766E));
-            advancedToggle.addActionListener(event ->
-                    toggle(advancedPanel, advancedToggle, "Advanced"));
+            advancedToggle.addActionListener(event -> {
+                boolean show = !advancedPanel.isVisible();
+                advancedPanel.setVisible(show);
+                advancedToggle.setText((show ? "\u25BE " : "\u25B8 ") + "Advanced");
+                revalidate();
+                repaint();
+            });
             section.add(advancedToggle);
 
             advancedPanel.setLayout(new BoxLayout(advancedPanel, BoxLayout.Y_AXIS));
@@ -290,43 +598,13 @@ public final class GuiMain {
             return section;
         }
 
-        private JPanel logSection() {
-            JPanel section = new JPanel();
-            section.setLayout(new BoxLayout(section, BoxLayout.Y_AXIS));
-            logToggle.setAlignmentX(Component.LEFT_ALIGNMENT);
-            logToggle.setContentAreaFilled(false);
-            logToggle.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
-            logToggle.setForeground(MUTED);
-            logToggle.addActionListener(event -> toggle(logPanel, logToggle, "Log"));
-            section.add(logToggle);
-
-            logPanel.setLayout(new BoxLayout(logPanel, BoxLayout.Y_AXIS));
-            logPanel.setVisible(false);
-            logArea.setEditable(false);
-            logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-            JScrollPane scroll = new JScrollPane(logArea);
-            scroll.setPreferredSize(new Dimension(600, 150));
-            logPanel.add(scroll);
-
-            JPanel actions = new JPanel();
-            actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
-            JButton copyLog = new JButton("Copy log");
-            copyLog.addActionListener(event -> {
-                Toolkit.getDefaultToolkit().getSystemClipboard()
-                        .setContents(new StringSelection(logArea.getText()), null);
-            });
-            actions.add(copyLog);
-            actions.add(Box.createHorizontalGlue());
-            logPanel.add(actions);
-
-            section.add(logPanel);
-            return section;
-        }
-
         private JPanel resultPanel() {
             resultPanel.setLayout(new BoxLayout(resultPanel, BoxLayout.Y_AXIS));
             resultPanel.setBorder(BorderFactory.createTitledBorder("Result"));
+            resultPanel.putClientProperty(CARD, Boolean.TRUE);
+            resultPanel.setBackground(surface);
             resultPanel.setVisible(false);
+            resultLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
             resultPanel.add(resultLabel);
             resultPanel.add(Box.createVerticalStrut(8));
 
@@ -339,7 +617,7 @@ public final class GuiMain {
             actions.add(copyMappingButton);
             actions.add(Box.createHorizontalGlue());
             resultPanel.add(actions);
-            resultPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
+            resultPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 118));
             return resultPanel;
         }
 
@@ -367,6 +645,7 @@ public final class GuiMain {
 
             bar.add(info, BorderLayout.CENTER);
             runButton.setFont(runButton.getFont().deriveFont(Font.BOLD, 15f));
+            runButton.putClientProperty(FONT, "button");
             runButton.setPreferredSize(new Dimension(170, 42));
             runButton.addActionListener(this::runObfuscation);
             bar.add(runButton, BorderLayout.EAST);
@@ -385,8 +664,16 @@ public final class GuiMain {
             return panel;
         }
 
+        private JPanel cardPanel() {
+            JPanel panel = new JPanel();
+            panel.putClientProperty(CARD, Boolean.TRUE);
+            panel.setBackground(surface);
+            panel.setOpaque(true);
+            return panel;
+        }
+
         private void addLeft(JPanel parent, Component child, int gap) {
-            if (child instanceof javax.swing.JComponent component) {
+            if (child instanceof JComponent component) {
                 component.setAlignmentX(Component.LEFT_ALIGNMENT);
             }
             parent.add(child);
@@ -395,12 +682,135 @@ public final class GuiMain {
             }
         }
 
-        private void toggle(JPanel panel, JButton button, String name) {
-            boolean show = !panel.isVisible();
-            panel.setVisible(show);
-            button.setText((show ? "\u25BE " : "\u25B8 ") + name);
-            revalidate();
-            repaint();
+        // ------------------------------------------------------------- theme
+
+        private void preset(Color bg, Color card, Color text, Color accent) {
+            background = bg;
+            surface = card;
+            textColor = text;
+            accentColor = accent;
+            mutedColor = blend(text, bg, 0.45);
+            applyTheme();
+            savePrefs();
+        }
+
+        private static Color blend(Color first, Color second, double ratio) {
+            double inverse = 1 - ratio;
+            return new Color(
+                    (int) Math.round(first.getRed() * ratio + second.getRed() * inverse),
+                    (int) Math.round(first.getGreen() * ratio + second.getGreen() * inverse),
+                    (int) Math.round(first.getBlue() * ratio + second.getBlue() * inverse));
+        }
+
+        private static Color contrast(Color color) {
+            double luminance = (0.299 * color.getRed() + 0.587 * color.getGreen()
+                    + 0.114 * color.getBlue()) / 255.0;
+            return luminance > 0.55 ? Color.BLACK : Color.WHITE;
+        }
+
+        private void applyTheme() {
+            getContentPane().setBackground(background);
+            tabs.setBackground(background);
+            tabs.setForeground(textColor);
+            paint(getContentPane());
+            restyle(getContentPane());
+            paintSwatches();
+            getContentPane().revalidate();
+            getContentPane().repaint();
+        }
+
+        private void paintSwatches() {
+            for (JButton swatch : List.of(backgroundSwatch, surfaceSwatch, textSwatch,
+                    accentSwatch)) {
+                swatch.setOpaque(true);
+                swatch.setContentAreaFilled(true);
+                swatch.setForeground(contrast(swatch.getBackground()));
+            }
+            backgroundSwatch.setBackground(background);
+            surfaceSwatch.setBackground(surface);
+            textSwatch.setBackground(textColor);
+            accentSwatch.setBackground(accentColor);
+            runButton.setBackground(accentColor);
+            runButton.setForeground(contrast(accentColor));
+        }
+
+        private void paint(Component component) {
+            if (component instanceof JComponent jc) {
+                boolean card = Boolean.TRUE.equals(jc.getClientProperty(CARD));
+                if (component instanceof JPanel panel) {
+                    panel.setBackground(card ? surface : background);
+                    panel.setOpaque(true);
+                }
+                if (component instanceof JScrollPane scroll) {
+                    scroll.setBackground(card ? surface : background);
+                    scroll.getViewport().setBackground(card ? surface : background);
+                }
+                if (component instanceof JTextArea area) {
+                    area.setBackground(card ? surface : background);
+                    area.setForeground(textColor);
+                    area.setCaretColor(textColor);
+                }
+                if (component instanceof JTextField field) {
+                    field.setBackground(card ? surface : background);
+                    field.setForeground(textColor);
+                    field.setCaretColor(textColor);
+                }
+                if (component instanceof JEditorPane pane) {
+                    pane.setBackground(background);
+                    pane.setForeground(textColor);
+                }
+                if (component instanceof JLabel label) {
+                    label.setForeground(Boolean.TRUE.equals(label.getClientProperty(MUTED))
+                            ? mutedColor : textColor);
+                }
+                if (component instanceof JRadioButton || component instanceof JCheckBox
+                        || component instanceof JComboBox<?> || component instanceof JSpinner) {
+                    jc.setForeground(textColor);
+                    jc.setBackground(card ? surface : background);
+                } else if (component instanceof JButton button) {
+                    boolean accent = Boolean.TRUE.equals(button.getClientProperty(ACCENT));
+                    button.setForeground(accent ? accentColor : textColor);
+                }
+                if (component instanceof JTabbedPane pane) {
+                    pane.setBackground(background);
+                    pane.setForeground(textColor);
+                }
+            }
+            if (component instanceof Container container) {
+                for (Component child : container.getComponents()) {
+                    paint(child);
+                }
+            }
+        }
+
+        private void restyle(Component component) {
+            if (component instanceof JComponent jc) {
+                String role = (String) jc.getClientProperty(FONT);
+                Font current = jc.getFont();
+                if (current != null && !"html".equals(role)) {
+                    int style = current.getStyle();
+                    int size = fontSize;
+                    if ("brand".equals(role)) {
+                        size = fontSize + 13;
+                    } else if ("title".equals(role)) {
+                        size = fontSize + 3;
+                    } else if ("small".equals(role)) {
+                        size = Math.max(9, fontSize - 1);
+                    } else if ("button".equals(role)) {
+                        size = fontSize + 2;
+                    }
+                    if ("mono".equals(role)) {
+                        jc.setFont(new Font(Font.MONOSPACED, style, Math.max(9, fontSize - 1)));
+                    } else {
+                        jc.setFont(new Font(fontFamily, style, size));
+                    }
+                }
+            }
+            if (component instanceof Container container) {
+                for (Component child : container.getComponents()) {
+                    restyle(child);
+                }
+            }
         }
 
         // -------------------------------------------------------------- input
@@ -424,6 +834,7 @@ public final class GuiMain {
             input = file;
             output = null;
             lastResult = null;
+            tabs.setSelectedIndex(0);
             dropTitle.setText(file.getFileName().toString());
             Path parent = file.toAbsolutePath().getParent();
             dropHint.setText(parent == null ? "click to change" : parent + " \u00B7 click to change");
@@ -513,7 +924,7 @@ public final class GuiMain {
             }
         }
 
-        // -------------------------------------------------------------- run
+        // ---------------------------------------------------------------- run
 
         private void runObfuscation(ActionEvent event) {
             if (input == null) {
@@ -526,6 +937,10 @@ public final class GuiMain {
             options.output = output;
             options.autodetect = autodetectBox.isSelected();
             options.layer = selectedLayer();
+            options.strings = selectedStrings();
+            options.stringKey = keyModeBox.getSelectedItem() instanceof KeyMode mode
+                    ? mode : KeyMode.SEPARATE;
+            options.stringGroupSize = (Integer) groupSpinner.getValue();
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
             options.log = this::log;
@@ -545,7 +960,9 @@ public final class GuiMain {
             savePrefs();
             resultPanel.setVisible(false);
             setBusy(true);
-            log("--- obfuscating " + input.getFileName() + " \u00B7 " + options.layer.label() + " ---");
+            log("--- obfuscating " + input.getFileName() + " \u00B7 " + options.layer.label()
+                    + " \u00B7 strings: " + options.strings.label()
+                    + " \u00B7 key: " + options.stringKey.label() + " ---");
 
             new SwingWorker<ObfuscationResult, Void>() {
                 @Override
@@ -561,8 +978,8 @@ public final class GuiMain {
                     } catch (Exception e) {
                         Throwable cause = e.getCause() != null ? e.getCause() : e;
                         log("error: " + cause.getMessage());
-                        status.setText("Failed - see the log");
-                        logToggle.doClick();
+                        status.setText("Failed - see the Logs tab");
+                        tabs.setSelectedIndex(1);
                     }
                 }
             }.execute();
@@ -573,6 +990,19 @@ public final class GuiMain {
                 return ClassLayer.OFF;
             }
             return layer2.isSelected() ? ClassLayer.LAYER_2 : ClassLayer.LAYER_1;
+        }
+
+        private StringLayer selectedStrings() {
+            if (stringOff.isSelected()) {
+                return StringLayer.OFF;
+            }
+            if (stringLight.isSelected()) {
+                return StringLayer.LIGHT;
+            }
+            if (stringInsane.isSelected()) {
+                return StringLayer.INSANE;
+            }
+            return StringLayer.STRONG;
         }
 
         private void showResult(ObfuscationResult result) {
@@ -661,7 +1091,26 @@ public final class GuiMain {
             });
         }
 
-        private void restorePrefs() {
+        private void loadPrefs() {
+            try {
+                prefs = Preferences.userRoot().node("dev/elitejar/gui");
+            } catch (RuntimeException ignored) {
+                prefs = null;
+            }
+            if (prefs == null) {
+                return;
+            }
+            background = new Color(prefs.getInt("theme.background", 0xFFFFFF));
+            surface = new Color(prefs.getInt("theme.surface", 0xF6F8FB));
+            textColor = new Color(prefs.getInt("theme.text", 0x111827));
+            accentColor = new Color(prefs.getInt("theme.accent", 0x0F766E));
+            mutedColor = new Color(prefs.getInt("theme.muted", 0x6B7280));
+            fontFamily = prefs.get("theme.font", Font.SANS_SERIF);
+            fontSize = prefs.getInt("theme.size", 13);
+            fontSizer.setValue(fontSize);
+        }
+
+        private void restoreRunPrefs() {
             if (prefs == null) {
                 return;
             }
@@ -674,6 +1123,20 @@ public final class GuiMain {
             } else {
                 layer1.setSelected(true);
             }
+
+            int strings = prefs.getInt("strings", StringLayer.STRONG.id());
+            switch (strings) {
+                case 0 -> stringOff.setSelected(true);
+                case 1 -> stringLight.setSelected(true);
+                case 3 -> stringInsane.setSelected(true);
+                default -> stringStrong.setSelected(true);
+            }
+
+            int keyMode = prefs.getInt("stringKey", KeyMode.SEPARATE.ordinal());
+            if (keyMode >= 0 && keyMode < keyModeBox.getItemCount()) {
+                keyModeBox.setSelectedIndex(keyMode);
+            }
+            groupSpinner.setValue(prefs.getInt("stringGroup", 8));
         }
 
         private void savePrefs() {
@@ -682,17 +1145,24 @@ public final class GuiMain {
             }
             prefs.put("seed", seedField.getText().trim());
             prefs.putInt("layer", selectedLayer().id());
+            prefs.putInt("strings", selectedStrings().id());
+            prefs.putInt("stringKey", keyModeBox.getSelectedIndex());
+            prefs.putInt("stringGroup", (Integer) groupSpinner.getValue());
+            prefs.putInt("theme.background", background.getRGB() & 0xFFFFFF);
+            prefs.putInt("theme.surface", surface.getRGB() & 0xFFFFFF);
+            prefs.putInt("theme.text", textColor.getRGB() & 0xFFFFFF);
+            prefs.putInt("theme.accent", accentColor.getRGB() & 0xFFFFFF);
+            prefs.putInt("theme.muted", mutedColor.getRGB() & 0xFFFFFF);
+            prefs.put("theme.font", fontFamily);
+            prefs.putInt("theme.size", fontSize);
         }
 
         private void log(String message) {
             SwingUtilities.invokeLater(() -> {
-                if (!logPanel.isVisible()) {
-                    logPanel.setVisible(true);
-                    logToggle.setText("\u25BE Log");
-                    revalidate();
-                }
                 logArea.append(message + "\n");
-                logArea.setCaretPosition(logArea.getDocument().getLength());
+                if (autoScroll.isSelected()) {
+                    logArea.setCaretPosition(logArea.getDocument().getLength());
+                }
             });
         }
     }

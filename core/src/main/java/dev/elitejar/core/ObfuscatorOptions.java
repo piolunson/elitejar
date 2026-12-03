@@ -38,6 +38,23 @@ public final class ObfuscatorOptions {
      */
     public ClassLayer layer = ClassLayer.LAYER_1;
 
+    /**
+     * Stage 4: string encryption strength. {@link StringLayer#OFF} leaves every string readable.
+     */
+    public StringLayer strings = StringLayer.OFF;
+
+    /** How the key of a decryptor group is derived. */
+    public KeyMode stringKey = KeyMode.SEPARATE;
+
+    /**
+     * Number of class files that share one decryptor. Each group still gets its own copy of the
+     * decryptor, in its own hashed package and under its own hashed name.
+     */
+    public int stringGroupSize = 8;
+
+    /** Class file version of generated decryptors (52 = Java 8, runs everywhere). */
+    public int classVersion = 52;
+
     public long seed = 0L;
     public boolean dryRun = false;
     public boolean verbose = false;

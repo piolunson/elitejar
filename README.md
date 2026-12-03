@@ -2,8 +2,8 @@
 
 <img src="icon.png" alt="εlitεjαr icon" width="140">
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.7** — class renaming with
-two encryption layers and a UI that stays out of the way, that keeps everything the loader needs.
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.8** — four obfuscation
+stages, a UI built around four tabs, and everything the loader needs left untouched.
 
 ## What it does
 
@@ -16,11 +16,23 @@ two encryption layers and a UI that stays out of the way, that keeps everything 
   class references it by that hash. Classes that shared an original package still share one
   hashed package, keeping package-private and protected access working,
 - `--layer off` keeps the original packages and only changes the class names,
+- **string encryption** (`--strings light|strong|insane`, default `strong`): every string
+  constant in a method body is replaced with a Base64 payload that a generated helper decrypts
+  at runtime. The three strengths only change the key schedule — light uses one XOR key,
+  strong keys the payload with the character index, insane adds a second key stage and a
+  reversed payload. Java 9+ compiles concatenation into `invokedynamic`; those sites are
+  rewritten into a `StringBuilder` chain, so concatenated literals are encrypted too,
+- **key modes** (`--string-key seed|separate|category|name`): one key for the whole jar, one per
+  group of files, one per package, or a key derived from the obfuscated file names of the group
+  (the stage 3 names),
+- **shared decryptors** (`--string-group <n>`, default 8): every N class files share one
+  decryptor, and each group gets its own copy of it in a different hashed package under a
+  different hashed name — deleting one class does not remove the protection,
 - **keeps** the classes listed in `fabric.mod.json` (entrypoints), `*.mixins.json` and
   `*.accesswidener` — otherwise Fabric will not load the mod,
 - never touches `net.minecraft.*`, `net.fabricmc.*`, `java.*`, `org.spongepowered.*`, etc.,
 - writes a `mapping.txt` so production stack traces can be retraced,
-- leaves methods, fields, strings and mod metadata unchanged.
+- leaves methods, fields, annotations and mod metadata unchanged.
 
 ## Build
 
@@ -36,6 +48,7 @@ Output: `cli/build/libs/elitejar.jar`. You can also use `./gradlew build`.
 
 ```bash
 java -jar elitejar.jar -file mod.jar
+java -jar elitejar.jar -file mod.jar --strings insane --string-key name --string-group 4
 java -jar elitejar.jar -file mod.jar -o mod-out.jar -m mapping.txt --dry-run -v
 java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 ```
@@ -49,30 +62,37 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 | `--rename <glob>` | force a rename even if autodetection keeps it |
 | `--no-autodetect` | disable keep autodetection |
 | `--layer <off\|1\|2>` | class encryption layer: `1` = SHA-256 package paths (default), `2` = SHA-256 of the class bytes as the class name, `off` = original packages |
-| `--seed <n>` | name generator seed (same seed = same names) |
+| `--strings <off\|light\|strong\|insane>` | string encryption strength (default `strong`) |
+| `--string-key <seed\|separate\|category\|name>` | decryptor key mode (default `separate`) |
+| `--string-group <n>` | class files per decryptor (default 8) |
+| `--seed <n>` | name and key seed (same seed = same output) |
 | `--dry-run` | print the plan, write nothing |
 | `-v`, `--verbose` | log every keep/rename decision |
 
 ## Desktop GUI
 
-Double-click `elitejar.jar` (or run it with no arguments) to open the window. Drop a mod jar
-anywhere on it (or click the drop zone): the window shows what it detected (loader, name,
-version, class/entrypoint/mixin counts) and where the output will go. Pick a layer and press
-**Obfuscate**. Seed, autodetect, dry-run and the keep/rename globs sit under **Advanced**; the
-log stays collapsed until the first run. The Result card opens the output folder or copies the
-mapping path, and the window remembers the last seed and layer. It needs a graphical
-environment; without one it prints a message and exits.
+Double-click `elitejar.jar` (or run it with no arguments) to open the window. Four tabs:
+
+- **Main** — drop a mod jar anywhere on it (or click the drop zone): the window shows what it
+  detected (loader, name, version, class/entrypoint/mixin counts) and where the output will go.
+  Pick a class layer, a string strength, a key mode and the number of files per decryptor, then
+  press **Obfuscate**. Seed, autodetect, dry-run and the keep/rename globs sit under
+  **Advanced**. The Result card opens the output folder or copies the mapping path.
+- **Logs** — every decision with the full run log, copy and clear buttons and auto-scroll.
+- **Themes** — colour pickers for background, cards, text and accent, font family and size, plus
+  Light/Dark/Slate presets. Changes apply immediately and are remembered.
+- **Help** — the whole tool explained in English, Polish and Russian.
 
 ## Android
 
-`elitejar-<version>.apk` is the same obfuscator on a phone. Pick a jar with the system file
-browser, check the detected summary, choose a layer and press the **Obfuscate** button that
-stays pinned to the bottom of the screen. The OUTPUT card shows the selected folder together
-with its real path (`Download/mods`). If a file with the chosen name already exists there, the
-new one gets a numeric prefix: `2mod-obf.jar`, then `3mod-obf.jar`, and the mapping follows the
-final name. The Result card can share the jar or copy the mapping, and the app remembers the
-last output folder, file name and layer. Seed, autodetect, dry-run, keep and rename live under
-**Advanced options**.
+`elitejar-<version>.apk` is the same obfuscator on a phone, with the same four tabs. Pick a jar
+with the system file browser, check the detected summary, choose a class layer, a string
+strength, a key mode and the files per decryptor, then press the **Obfuscate** button pinned to
+the bottom of the screen. The OUTPUT card shows the selected folder together with its real path
+(`Download/mods`); a taken name gets a numeric prefix (`2mod-obf.jar`, ...) and the mapping
+follows the final name. The Result card can share the jar or copy the mapping. Themes offers
+five palettes, accent swatches, four font families and a text size slider, and Help is the same
+page in three languages. Everything is remembered between starts.
 
 ## Roadmap
 
@@ -86,7 +106,8 @@ last output folder, file name and layer. Seed, autodetect, dry-run, keep and ren
   result card, sticky action bar ✅
 - 0.0.6 — Android output: full folder path and numbered file names instead of overwriting ✅
 - 0.0.7 — app icon and logo (big ε with .jar) ✅
-- 0.0.8 — string encryption
+- 0.0.8 — string encryption (three strengths, four key modes, shared decryptors) and the
+  Main/Logs/Themes/Help tabs with theme and font pickers and a trilingual help page ✅
 - 0.0.9 — junk code
 - 0.1.0 — Yarn support
 - later — retrace CLI
