@@ -22,6 +22,8 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
@@ -72,7 +75,7 @@ public final class MainActivity extends Activity {
     private EditText keep;
     private EditText rename;
     private CheckBox autodetect;
-    private CheckBox hashPackages;
+    private final List<RadioButton> layerRadios = new ArrayList<>();
     private CheckBox dryRun;
     private Button obfuscate;
 
@@ -224,9 +227,14 @@ public final class MainActivity extends Activity {
         autodetect.setChecked(true);
         card.addView(autodetect, spaced(dp(10)));
 
-        hashPackages = check("Hash package paths (SHA-256)");
-        hashPackages.setChecked(true);
-        card.addView(hashPackages, spaced(dp(4)));
+        card.addView(fieldLabel("Class encryption layer"));
+        RadioGroup layers = new RadioGroup(this);
+        layers.setOrientation(RadioGroup.VERTICAL);
+        layerRadios.add(radio(layers, "Off - keep the original packages"));
+        layerRadios.add(radio(layers, "Layer 1 - SHA-256 package paths"));
+        layerRadios.add(radio(layers, "Layer 2 - SHA-256 of each class file (real hash names)"));
+        layerRadios.get(1).setChecked(true);
+        card.addView(layers, spaced(dp(4)));
 
         dryRun = check("Dry run (write nothing)");
         card.addView(dryRun, spaced(dp(4)));
@@ -395,7 +403,7 @@ public final class MainActivity extends Activity {
         options.output = new File(getCacheDir(), "out.jar").toPath();
         options.mappingFile = new File(getCacheDir(), "out.mapping.txt").toPath();
         options.autodetect = autodetect.isChecked();
-        options.hashPackages = hashPackages.isChecked();
+        options.layer = selectedLayer();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -714,6 +722,29 @@ public final class MainActivity extends Activity {
             view.setSingleLine(true);
         }
         return view;
+    }
+
+    private RadioButton radio(RadioGroup group, String label) {
+        RadioButton button = new RadioButton(this);
+        button.setText(label);
+        button.setTextColor(TEXT);
+        button.setTextSize(14f);
+        button.setButtonTintList(ColorStateList.valueOf(ACCENT));
+        group.addView(button);
+        return button;
+    }
+
+    private ClassLayer selectedLayer() {
+        for (int i = 0; i < layerRadios.size(); i++) {
+            if (layerRadios.get(i).isChecked()) {
+                return switch (i) {
+                    case 0 -> ClassLayer.OFF;
+                    case 2 -> ClassLayer.LAYER_2;
+                    default -> ClassLayer.LAYER_1;
+                };
+            }
+        }
+        return ClassLayer.LAYER_1;
     }
 
     private CheckBox check(String label) {

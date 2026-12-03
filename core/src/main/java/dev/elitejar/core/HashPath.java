@@ -22,17 +22,28 @@ final class HashPath {
 
     /** Lowercase hex SHA-256 over the given file names, one per line. */
     static String sha256(List<String> fileNames) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but missing", e);
-        }
+        MessageDigest digest = newDigest();
         for (String fileName : fileNames) {
             digest.update(fileName.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) '\n');
         }
-        byte[] bytes = digest.digest();
+        return hex(digest.digest());
+    }
+
+    /** Lowercase hex SHA-256 of raw bytes, for example one class file. */
+    static String sha256(byte[] content) {
+        return hex(newDigest().digest(content));
+    }
+
+    private static MessageDigest newDigest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required but missing", e);
+        }
+    }
+
+    private static String hex(byte[] bytes) {
         StringBuilder hex = new StringBuilder(bytes.length * 2);
         for (byte b : bytes) {
             hex.append(Character.forDigit((b >> 4) & 0xF, 16));

@@ -37,6 +37,8 @@ instead of using ProGuard/R8.
 | D22 | **Everything in English** — code, comments, CLI, GUI, docs | 2026-12-03 | |
 | D23 | 0.0.3: renamed classes also **move packages** — path = SHA-256 of their new file names | 2026-12-03 | one new package per original package |
 | D24 | Hash is **per original package**, not per class | 2026-12-03 | keeps package-private/protected access working |
+| D25 | Old path hashing renamed to **class encryption layer 1** | 2026-12-03 | it hashes the new file names, not the class bytes |
+| D26 | **Layer 2**: class name = SHA-256 of the original class file bytes | 2026-12-03 | names carry no hint; references use the hash, package still shared per original package |
 
 ## Keep strategy (consequence of D17)
 
@@ -129,6 +131,7 @@ elitejar/
 - Release **v0.0.1** with `elitejar.jar` + `elitejar-0.0.1.apk`.
 - Release **v0.0.2** with `elitejar.jar` + `elitejar-0.0.2.apk` (mobile refresh).
 - Release **v0.0.3** with `elitejar.jar` + `elitejar-0.0.3.apk` (hashed package paths).
+- Release **v0.0.4** with `elitejar.jar` + `elitejar-0.0.4.apk` (class encryption layers).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -153,7 +156,13 @@ elitejar/
   from the new class file names (`bs.java`, ...) of that package. Grouping per original package
   keeps package-private and protected access intact. `--no-hash-packages` restores the old
   behaviour; desktop and mobile have a checkbox for it.
-- Next: string encryption (0.0.4).
+- 0.0.4 implemented: the old path hashing is now **class encryption layer 1** (`--layer 1`),
+  and **layer 2** (`--layer 2`) names every renamed class with the full SHA-256 of its original
+  class file bytes; every reference, manifest entry and constant-pool entry points at the hash
+  name. Layer 2 still groups classes by their original package (hash of the package's class
+  hashes), so package-private and protected access stays intact. `--layer off` is the old
+  behaviour. Desktop and mobile have a radio group instead of the single checkbox.
+- Next: string encryption (0.0.5).
 
 ## Log
 
@@ -173,3 +182,6 @@ elitejar/
 - 2026-12-03 — 0.0.3: package paths obfuscated (SHA-256 per original package), `HashPath`,
   option + checkboxes, tests for path derivation and package-private access, tag + release
   v0.0.3. String encryption moved to 0.0.4.
+- 2026-12-03 — 0.0.4: layer 1 renamed, layer 2 added (`ClassLayer`, content SHA-256 names,
+  `--layer`, radio groups in both GUIs), tests for content hashing and linking, tag + release
+  v0.0.4. String encryption moved to 0.0.5.

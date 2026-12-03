@@ -1,14 +1,19 @@
 # εlitεjαr
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.3** — class renaming
-with hashed package paths, that keeps everything the loader needs.
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.4** — class renaming with
+two encryption layers, that keeps everything the loader needs.
 
 ## What it does
 
 - renames mod classes to short names (`Helper` → `bs`),
-- moves them out of their original packages: each original package becomes a SHA-256 derived
-  path (`com.example.mod` → `ab/cd`), so the old structure is gone while package-private access
-  between the classes of one package still works,
+- **layer 1** (default, `--layer 1`): moves them out of their original packages — each original
+  package becomes a SHA-256 derived path (`com.example.mod` → `ab/cd`), so the old structure is
+  gone while package-private access between the classes of one package still works,
+- **layer 2** (`--layer 2`): the class name **is** the SHA-256 of that class file's bytes
+  (`Helper` → `3f9c…`), so the name no longer carries any hint about the class, and every other
+  class references it by that hash. Classes that shared an original package still share one
+  hashed package, keeping package-private and protected access working,
+- `--layer off` keeps the original packages and only changes the class names,
 - **keeps** the classes listed in `fabric.mod.json` (entrypoints), `*.mixins.json` and
   `*.accesswidener` — otherwise Fabric will not load the mod,
 - never touches `net.minecraft.*`, `net.fabricmc.*`, `java.*`, `org.spongepowered.*`, etc.,
@@ -41,7 +46,7 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 | `--keep <glob>` | keep a class name (repeatable) |
 | `--rename <glob>` | force a rename even if autodetection keeps it |
 | `--no-autodetect` | disable keep autodetection |
-| `--no-hash-packages` | keep the original packages instead of SHA-256 paths |
+| `--layer <off\|1\|2>` | class encryption layer: `1` = SHA-256 package paths (default), `2` = SHA-256 of the class bytes as the class name, `off` = original packages |
 | `--seed <n>` | name generator seed (same seed = same names) |
 | `--dry-run` | print the plan, write nothing |
 | `-v`, `--verbose` | log every keep/rename decision |
@@ -57,9 +62,11 @@ options. It needs a graphical environment; without one it prints a message and e
 - 0.0.1 — Android app ✅
 - 0.0.2 — Android refresh: dark theme, file picker, mod autodetection, output folder ✅
 - 0.0.3 — hashed package paths from SHA-256 of the new class names ✅
-- 0.0.4 — string encryption
-- 0.0.5 — junk code
-- 0.0.6 — Yarn support
+- 0.0.4 — class encryption layers: layer 1 (package paths) and layer 2 (SHA-256 of the class
+  bytes as the class name) ✅
+- 0.0.5 — string encryption
+- 0.0.6 — junk code
+- 0.0.7 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

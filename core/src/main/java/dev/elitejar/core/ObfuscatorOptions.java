@@ -32,10 +32,11 @@ public final class ObfuscatorOptions {
     public boolean autodetect = true;
 
     /**
-     * Renamed classes move into a package path derived from SHA-256 of their new class file names.
-     * Turn off to keep the original packages.
+     * Class encryption layer: {@link ClassLayer#LAYER_1} hashes the package paths from the new
+     * class file names, {@link ClassLayer#LAYER_2} names classes with the SHA-256 of their original
+     * class file bytes, {@link ClassLayer#OFF} keeps the original packages.
      */
-    public boolean hashPackages = true;
+    public ClassLayer layer = ClassLayer.LAYER_1;
 
     public long seed = 0L;
     public boolean dryRun = false;

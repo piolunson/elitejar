@@ -137,7 +137,7 @@ class ObfuscatorTest {
         ObfuscatorOptions options = new ObfuscatorOptions();
         options.input = buildFixtureJar();
         options.output = tmp.resolve("plain-jar.jar");
-        options.hashPackages = false;
+        options.layer = ClassLayer.OFF;
 
         ObfuscationResult result = Obfuscator.run(options);
 
@@ -146,6 +146,60 @@ class ObfuscatorTest {
         assertTrue(result.mappings().get("com/example/mod/internal/Hidden")
                 .startsWith("com/example/mod/internal/"));
         assertTrue(entries.containsKey(result.mappings().get("com/example/mod/Helper") + ".class"));
+    }
+
+    @Test
+    void layer2NamesClassesWithSha256OfTheirBytes() throws Exception {
+        Path jar = buildFixtureJar();
+        Map<String, byte[]> originals = readJar(jar);
+
+        ObfuscatorOptions options = new ObfuscatorOptions();
+        options.input = jar;
+        options.output = tmp.resolve("layer2.jar");
+        options.layer = ClassLayer.LAYER_2;
+
+        ObfuscationResult result = Obfuscator.run(options);
+        Map<String, byte[]> entries = readJar(result.output());
+
+        List<String> renamed = List.of(
+                "com/example/mod/Helper",
+                "com/example/mod/internal/Hidden",
+                "com/example/mod/internal/Peer");
+        for (String name : renamed) {
+            String newName = result.mappings().get(name);
+            String hash = sha256Hex(originals.get(name + ".class"));
+            assertNotNull(newName, name + " should be renamed");
+            assertTrue(newName.matches("[0-9a-f]{2}/[0-9a-f]{2}/" + hash),
+                    name + " -> " + newName + " should end with its content hash");
+            assertTrue(entries.containsKey(newName + ".class"),
+                    "jar must store the class under its hash: " + newName);
+            assertFalse(entries.containsKey(name + ".class"), name + " kept its old path");
+        }
+
+        assertTrue(result.mappings().get("com/example/mod/ExampleMod") == null,
+                "entrypoint must stay untouched");
+
+        // Classes of one original package keep sharing one new package (package-private access).
+        String hiddenPackage = packageOf(result.mappings().get("com/example/mod/internal/Hidden"));
+        String peerPackage = packageOf(result.mappings().get("com/example/mod/internal/Peer"));
+        assertEquals(hiddenPackage, peerPackage, "same package must stay together");
+        assertFalse(hiddenPackage.equals(packageOf(result.mappings().get("com/example/mod/Helper"))),
+                "different original packages should get different hashed packages");
+
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{result.output().toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            Class<?> mod = Class.forName("com.example.mod.ExampleMod", true, loader);
+            assertEquals("helper-ok", mod.getField("GREETING").get(null),
+                    "hash-named classes and their references must still link");
+        }
+
+        ObfuscatorOptions again = new ObfuscatorOptions();
+        again.input = jar;
+        again.output = tmp.resolve("layer2-again.jar");
+        again.layer = ClassLayer.LAYER_2;
+        assertEquals(result.mappings(), Obfuscator.run(again).mappings(),
+                "content hashes are deterministic");
     }
 
     @Test
@@ -180,12 +234,21 @@ class ObfuscatorTest {
     }
 
     private static String sha256Hex(String text) throws Exception {
-        byte[] bytes = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        return sha256Hex(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256Hex(byte[] content) throws Exception {
+        byte[] bytes = MessageDigest.getInstance("SHA-256").digest(content);
         StringBuilder hex = new StringBuilder(bytes.length * 2);
         for (byte b : bytes) {
             hex.append(String.format("%02x", b));
         }
         return hex.toString();
+    }
+
+    private static String packageOf(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        return slash < 0 ? "" : internalName.substring(0, slash);
     }
 
     private Path buildFixtureJar() throws IOException {

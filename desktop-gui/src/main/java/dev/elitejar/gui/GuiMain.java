@@ -1,10 +1,12 @@
 package dev.elitejar.gui;
 
+import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
 
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -13,6 +15,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -23,6 +26,7 @@ import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -46,15 +50,19 @@ public final class GuiMain {
         private final JTextField outputField = new JTextField(34);
         private final JTextField seedField = new JTextField("0", 6);
         private final JCheckBox autodetectBox = new JCheckBox("Autodetect keep rules from mod metadata", true);
-        private final JCheckBox hashPackagesBox = new JCheckBox("Hash package paths (SHA-256)", true);
         private final JCheckBox dryRunBox = new JCheckBox("Dry run (write nothing)", false);
+        private final JRadioButton layerOff = new JRadioButton("Off - keep the original packages");
+        private final JRadioButton layer1 = new JRadioButton(
+                "Layer 1 - SHA-256 package paths", true);
+        private final JRadioButton layer2 = new JRadioButton(
+                "Layer 2 - SHA-256 of each class file (real hash names)");
         private final JTextArea keepArea = new JTextArea(6, 34);
         private final JTextArea renameArea = new JTextArea(3, 34);
         private final JTextArea logArea = new JTextArea(12, 70);
         private final JButton runButton = new JButton("Obfuscate");
 
         MainFrame() {
-            super("εlitεjαr 0.0.3");
+            super("εlitεjαr 0.0.4");
             setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             setContentPane(buildContent());
             pack();
@@ -75,12 +83,11 @@ public final class GuiMain {
             checks.setLayout(new BoxLayout(checks, BoxLayout.X_AXIS));
             checks.add(autodetectBox);
             checks.add(Box.createHorizontalStrut(12));
-            checks.add(hashPackagesBox);
-            checks.add(Box.createHorizontalStrut(12));
             checks.add(dryRunBox);
             checks.add(Box.createHorizontalGlue());
             checks.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
             root.add(checks);
+            root.add(layerPanel());
 
             root.add(titled("Keep - globs or class names that must keep their names", keepArea, 120));
             root.add(titled("Rename - globs of classes to rename anyway", renameArea, 70));
@@ -98,6 +105,19 @@ public final class GuiMain {
 
             runButton.addActionListener(this::runObfuscation);
             return root;
+        }
+
+        private JPanel layerPanel() {
+            JPanel panel = new JPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createTitledBorder("Class encryption"));
+            ButtonGroup group = new ButtonGroup();
+            for (JRadioButton radio : List.of(layerOff, layer1, layer2)) {
+                group.add(radio);
+                panel.add(radio);
+            }
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 96));
+            return panel;
         }
 
         private JPanel row(String label, javax.swing.JComponent field, java.awt.Component tail) {
@@ -187,7 +207,8 @@ public final class GuiMain {
             options.input = Path.of(input);
             options.output = outputField.getText().isBlank() ? null : Path.of(outputField.getText().trim());
             options.autodetect = autodetectBox.isSelected();
-            options.hashPackages = hashPackagesBox.isSelected();
+            options.layer = layerOff.isSelected() ? ClassLayer.OFF
+                    : layer2.isSelected() ? ClassLayer.LAYER_2 : ClassLayer.LAYER_1;
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
             options.log = this::log;

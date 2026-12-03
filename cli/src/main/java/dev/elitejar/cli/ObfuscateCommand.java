@@ -1,5 +1,6 @@
 package dev.elitejar.cli;
 
+import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
@@ -14,7 +15,7 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.0.3",
+        version = "elitejar 0.0.4",
         description = "JAR obfuscator (class renaming) for Fabric mods.",
         sortOptions = false
 )
@@ -44,8 +45,13 @@ public final class ObfuscateCommand implements Callable<Integer> {
             description = "Disable keep autodetection from mod metadata.")
     private boolean noAutodetect;
 
-    @Option(names = "--no-hash-packages",
-            description = "Keep the original packages (default: package paths come from SHA-256).")
+    @Option(names = "--layer", paramLabel = "<off|1|2>", defaultValue = "1",
+            description = "Class encryption layer: 1 = SHA-256 package paths, "
+                    + "2 = SHA-256 of the class bytes as the class name, off = original packages.")
+    private String layer = "1";
+
+    @Option(names = "--no-hash-packages", hidden = true,
+            description = "Deprecated alias for --layer off.")
     private boolean noHashPackages;
 
     @Option(names = "--seed", paramLabel = "<n>",
@@ -62,6 +68,14 @@ public final class ObfuscateCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        ClassLayer classLayer;
+        try {
+            classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
+        } catch (IllegalArgumentException e) {
+            System.err.println("error: " + e.getMessage());
+            return 2;
+        }
+
         ObfuscatorOptions options = new ObfuscatorOptions();
         options.input = input;
         options.output = output;
@@ -69,7 +83,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.keepPatterns.addAll(keep);
         options.renamePatterns.addAll(rename);
         options.autodetect = !noAutodetect;
-        options.hashPackages = !noHashPackages;
+        options.layer = classLayer;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

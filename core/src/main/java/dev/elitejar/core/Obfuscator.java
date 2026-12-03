@@ -24,7 +24,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-/** Class renaming (with SHA-256 package paths) that keeps everything Fabric needs. */
+/** Class renaming with two encryption layers that keeps everything Fabric needs. */
 public final class Obfuscator {
 
     private Obfuscator() {
@@ -74,7 +74,9 @@ public final class Obfuscator {
             }
         }
 
+        ClassLayer layer = opts.layer != null ? opts.layer : ClassLayer.LAYER_1;
         Set<String> used = new HashSet<>(kept);
+        Set<String> contentNames = new HashSet<>();
         NameGenerator generator = new NameGenerator(opts.seed);
         Map<String, String> simples = new LinkedHashMap<>();
         Map<String, List<String>> perPackage = new LinkedHashMap<>();
@@ -84,11 +86,15 @@ public final class Obfuscator {
             }
             String pkg = ClassNames.packageOf(name);
             String simple;
-            do {
-                simple = generator.next();
-            } while (NameGenerator.isReserved(simple)
-                    || !used.add(opts.hashPackages ? simple
-                    : (pkg.isEmpty() ? simple : pkg + "/" + simple)));
+            if (layer == ClassLayer.LAYER_2) {
+                simple = contentName(entries.get(classIndex.get(name).entryName()), name, contentNames);
+            } else {
+                do {
+                    simple = generator.next();
+                } while (NameGenerator.isReserved(simple)
+                        || !used.add(layer == ClassLayer.LAYER_1 ? simple
+                        : (pkg.isEmpty() ? simple : pkg + "/" + simple)));
+            }
             simples.put(name, simple);
             perPackage.computeIfAbsent(pkg, key -> new ArrayList<>()).add(simple + ".java");
         }
@@ -96,7 +102,7 @@ public final class Obfuscator {
         Map<String, String> packagePaths = new LinkedHashMap<>();
         Set<String> usedPackages = new HashSet<>();
         for (Map.Entry<String, List<String>> entry : perPackage.entrySet()) {
-            if (opts.hashPackages) {
+            if (layer != ClassLayer.OFF) {
                 List<String> fileNames = new ArrayList<>(entry.getValue());
                 fileNames.sort(Comparator.naturalOrder());
                 packagePaths.put(entry.getKey(),
@@ -128,8 +134,8 @@ public final class Obfuscator {
             }
         }
         opts.log.accept("classes: " + names.size() + ", kept: " + kept.size()
-                + ", renamed: " + mapping.size()
-                + (opts.hashPackages ? ", packages hashed: " + packagePaths.size() : ""));
+                + ", renamed: " + mapping.size() + ", class layer: " + layer.label()
+                + (layer == ClassLayer.OFF ? "" : ", packages hashed: " + packagePaths.size()));
 
         Remapper remapper = new MapRemapper(mapping);
         Map<String, byte[]> rewritten = new LinkedHashMap<>();
@@ -158,6 +164,19 @@ public final class Obfuscator {
         Map<String, String> mappingView = Collections.unmodifiableMap(new LinkedHashMap<>(mapping));
         return new ObfuscationResult(output, mappingFile, names.size(), mapping.size(),
                 !opts.dryRun, mappingView, List.copyOf(warnings));
+    }
+
+    /**
+     * Layer 2 name: SHA-256 of the original class file bytes. Every reference to the class uses
+     * this hash too, because the ASM remapper rewrites the constant pools. A repeated hash (only
+     * possible for byte-identical classes) is salted with the original name.
+     */
+    private static String contentName(byte[] classBytes, String internalName, Set<String> taken) {
+        String hash = HashPath.sha256(classBytes);
+        while (!taken.add(hash)) {
+            hash = HashPath.sha256(List.of(hash, internalName));
+        }
+        return hash;
     }
 
     private static String decideKeep(String name, ObfuscatorOptions opts,
