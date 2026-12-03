@@ -123,7 +123,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.0.6");
+            super("\u03B5lit\u03B5j\u03B1r 0.0.7");
             try {
                 prefs = Preferences.userRoot().node("dev/elitejar/gui");
             } catch (RuntimeException ignored) {
@@ -137,11 +137,22 @@ public final class GuiMain {
                 }
             });
             setContentPane(buildContent());
+            applyWindowIcon();
             restorePrefs();
             setMinimumSize(new Dimension(720, 560));
             setSize(840, 720);
             setLocationRelativeTo(null);
             setBusy(false);
+        }
+
+        private void applyWindowIcon() {
+            try (java.io.InputStream stream = GuiMain.class.getResourceAsStream("icon.png")) {
+                if (stream != null) {
+                    setIconImage(javax.imageio.ImageIO.read(stream));
+                }
+            } catch (Exception ignored) {
+                // the window still works without an icon
+            }
         }
 
         // ------------------------------------------------------------- layout
@@ -157,7 +168,7 @@ public final class GuiMain {
             JLabel brand = new JLabel("\u03B5lit\u03B5j\u03B1r");
             brand.setFont(brand.getFont().deriveFont(Font.BOLD, 26f));
             addLeft(body, brand, 0);
-            JLabel tagline = new JLabel("Class obfuscator for Fabric mods \u00B7 0.0.6");
+            JLabel tagline = new JLabel("Class obfuscator for Fabric mods \u00B7 0.0.7");
             tagline.setForeground(MUTED);
             addLeft(body, tagline, 14);
 

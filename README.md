@@ -1,6 +1,8 @@
 # εlitεjαr
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.6** — class renaming with
+<img src="icon.png" alt="εlitεjαr icon" width="140">
+
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.7** — class renaming with
 two encryption layers and a UI that stays out of the way, that keeps everything the loader needs.
 
 ## What it does
@@ -83,9 +85,10 @@ last output folder, file name and layer. Seed, autodetect, dry-run, keep and ren
 - 0.0.5 — simpler UI on both platforms: drag & drop, mod summary, collapsed advanced options,
   result card, sticky action bar ✅
 - 0.0.6 — Android output: full folder path and numbered file names instead of overwriting ✅
-- 0.0.7 — string encryption
-- 0.0.8 — junk code
-- 0.0.9 — Yarn support
+- 0.0.7 — app icon and logo (big ε with .jar) ✅
+- 0.0.8 — string encryption
+- 0.0.9 — junk code
+- 0.1.0 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

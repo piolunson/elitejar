@@ -41,6 +41,7 @@ instead of using ProGuard/R8.
 | D26 | **Layer 2**: class name = SHA-256 of the original class file bytes | 2026-12-03 | names carry no hint; references use the hash, package still shared per original package |
 | D27 | 0.0.5 is a **UI-only refresh** — core and output stay unchanged | 2026-12-03 | drop zone, mod card, Advanced collapsed, result card, sticky action bar |
 | D28 | Android never overwrites: taken names get a numeric prefix | 2026-12-03 | `2name-obf.jar`, `3name-obf.jar`; mapping follows the final jar name |
+| D29 | Brand icon: big teal **ε** with `.jar` underneath | 2026-12-03 | adaptive icon + mipmaps, desktop window icon, `icon.png` in the README |
 
 ## Keep strategy (consequence of D17)
 
@@ -136,6 +137,7 @@ elitejar/
 - Release **v0.0.4** with `elitejar.jar` + `elitejar-0.0.4.apk` (class encryption layers).
 - Release **v0.0.5** with `elitejar.jar` + `elitejar-0.0.5.apk` (UI refresh).
 - Release **v0.0.6** with `elitejar.jar` + `elitejar-0.0.6.apk` (Android output polish).
+- Release **v0.0.7** with `elitejar.jar` + `elitejar-0.0.7.apk` (app icon and logo).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -176,7 +178,10 @@ elitejar/
   (e.g. `Download/mods`). Saving never overwrites: when the name is taken the new file becomes
   `2name`, `3name`, ... and the mapping is written next to it with the same prefix. Both files
   are created through the same clash-aware helper.
-- Next: string encryption (0.0.7).
+- 0.0.7 implemented: brand icon and logo — a large teal ε with `.jar` under it on a dark
+  rounded plate. Android gets an adaptive launcher icon plus legacy mipmaps for every density,
+  the desktop window gets the same image, and `icon.png` is the logo used in the README.
+- Next: string encryption (0.0.8).
 
 ## Log
 
@@ -205,3 +210,6 @@ elitejar/
 - 2026-12-03 — 0.0.6: Android output shows the full folder path and numbers taken file names
   (`2mod-obf.jar`, ...), mapping follows the final name; tag + release v0.0.6. String
   encryption moved to 0.0.7.
+- 2026-12-03 — 0.0.7: app icon and logo (ε + `.jar`) generated as PNGs, adaptive icon and
+  mipmaps in the APK, window icon in the desktop jar, README logo; tag + release v0.0.7.
+  String encryption moved to 0.0.8.
