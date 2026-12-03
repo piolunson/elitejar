@@ -43,11 +43,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.FileNames;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
@@ -76,6 +79,7 @@ public final class MainActivity extends Activity {
     private TextView inputTitle;
     private TextView inputHint;
     private TextView folderValue;
+    private TextView folderPath;
     private TextView status;
     private TextView log;
     private LinearLayout resultCard;
@@ -220,6 +224,11 @@ public final class MainActivity extends Activity {
         row.addView(change);
 
         card.addView(row, spaced(dp(6)));
+
+        folderPath = text("", 11f, MUTED);
+        folderPath.setPadding(dp(2), dp(2), 0, 0);
+        folderPath.setVisibility(View.GONE);
+        card.addView(folderPath);
         return card;
     }
 
@@ -372,6 +381,7 @@ public final class MainActivity extends Activity {
                     outputTree = uri;
                     folderValue.setText(treeLabel(uri));
                     folderValue.setTextColor(TEXT);
+                    showFolderPath(uri);
                     break;
                 }
             }
@@ -519,8 +529,9 @@ public final class MainActivity extends Activity {
         String label = treeLabel(uri);
         folderValue.setText(label);
         folderValue.setTextColor(TEXT);
+        showFolderPath(uri);
         prefs.edit().putString("outputTree", uri.toString()).apply();
-        appendLog("output folder: " + label);
+        appendLog("output folder: " + label + " (" + treePath(uri) + ")");
     }
 
     private void handleInput(Uri uri) {
@@ -659,23 +670,25 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        String mappingName = mappingName(jarName);
-        savedJarName = jarName;
         status.setText("Saving…");
         worker.execute(() -> {
             try {
                 Uri jarUri = createDocument("application/java-archive", jarName);
+                String savedJar = displayName(jarUri);
                 copy(new File(getCacheDir(), "out.jar"), jarUri);
 
+                String mappingName = mappingName(savedJar);
                 Uri mappingUri = createDocument("text/plain", mappingName);
+                String savedMapping = displayName(mappingUri);
                 copy(new File(getCacheDir(), "out.mapping.txt"), mappingUri);
 
                 ui.post(() -> {
+                    savedJarName = savedJar;
                     String folder = folderValue.getText().toString();
-                    appendLog("saved " + jarName + " + " + mappingName + " to " + folder);
+                    appendLog("saved " + savedJar + " + " + savedMapping + " to " + folder);
                     status.setText("Saved to " + folder);
-                    showResult("Saved " + jarName + " + " + mappingName + "\nto " + folder);
-                    Toast.makeText(this, "Saved " + jarName, Toast.LENGTH_SHORT).show();
+                    showResult("Saved " + savedJar + " + " + savedMapping + "\nto " + folder);
+                    Toast.makeText(this, "Saved " + savedJar, Toast.LENGTH_SHORT).show();
                     setBusy(false);
                 });
             } catch (Exception e) {
@@ -689,25 +702,50 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /**
+     * Creates a document in the chosen folder. When the name is already taken the new file gets
+     * a numeric prefix, starting at 2: {@code 2mod-obf.jar}, {@code 3mod-obf.jar}, ...
+     */
     private Uri createDocument(String mime, String name) throws IOException {
         Uri treeDocument = DocumentsContract.buildDocumentUriUsingTree(outputTree,
                 DocumentsContract.getTreeDocumentId(outputTree));
-        try {
-            Uri created = DocumentsContract.createDocument(
-                    getContentResolver(), treeDocument, mime, name);
-            if (created == null) {
-                throw new IOException("cannot create " + name);
+        Set<String> taken = childNames();
+        String candidate = FileNames.freeName(name, taken);
+        for (int attempt = 0; attempt < 30; attempt++) {
+            try {
+                Uri created = DocumentsContract.createDocument(
+                        getContentResolver(), treeDocument, mime, candidate);
+                if (created != null) {
+                    return created;
+                }
+            } catch (IllegalArgumentException | SecurityException ignored) {
+                // this provider refused the name, fall through to the next one
             }
-            return created;
-        } catch (IllegalArgumentException first) {
-            String alternative = alternativeName(name);
-            Uri created = DocumentsContract.createDocument(
-                    getContentResolver(), treeDocument, mime, alternative);
-            if (created == null) {
-                throw new IOException("cannot create " + alternative);
-            }
-            return created;
+            taken.add(candidate);
+            candidate = FileNames.freeName(name, taken);
         }
+        throw new IOException("cannot create " + name);
+    }
+
+    private Set<String> childNames() {
+        Set<String> names = new HashSet<>();
+        try {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(outputTree,
+                    DocumentsContract.getTreeDocumentId(outputTree));
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String name = cursor.getString(0);
+                    if (name != null && !name.isBlank()) {
+                        names.add(name);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // provider without child listing: the create loop still resolves clashes
+        }
+        return names;
     }
 
     private void askSaveJar() {
@@ -727,16 +765,15 @@ public final class MainActivity extends Activity {
     }
 
     private void saveTo(Uri uri, File source, boolean jar) {
-        if (jar) {
-            savedJarName = outputFileName();
-        }
         worker.execute(() -> {
             try {
                 copy(source, uri);
+                String savedName = jar ? displayName(uri) : null;
                 ui.post(() -> {
                     appendLog("saved: " + displayName(uri));
                     if (jar) {
-                        showResult("Saved " + displayName(uri) + "\nto the selected location");
+                        savedJarName = savedName;
+                        showResult("Saved " + savedName + "\nto the selected location");
                     }
                     Toast.makeText(this, jar ? "Jar saved" : "Mapping saved", Toast.LENGTH_SHORT).show();
                     if (jar) {
@@ -773,13 +810,6 @@ public final class MainActivity extends Activity {
                 ? jarName.substring(0, jarName.length() - 4)
                 : jarName;
         return base + ".mapping.txt";
-    }
-
-    private String alternativeName(String name) {
-        int dot = name.lastIndexOf('.');
-        String base = dot > 0 ? name.substring(0, dot) : name;
-        String extension = dot > 0 ? name.substring(dot) : "";
-        return base + " (2)" + extension;
     }
 
     private String suggestName(String displayName) {
@@ -854,6 +884,27 @@ public final class MainActivity extends Activity {
             // fall through to a generic label
         }
         return "Selected folder";
+    }
+
+    private void showFolderPath(Uri uri) {
+        String path = treePath(uri);
+        folderPath.setText(path);
+        folderPath.setVisibility(path.isBlank() ? View.GONE : View.VISIBLE);
+    }
+
+    /** Human readable path of a tree URI, e.g. {@code Download/mods}. */
+    private String treePath(Uri uri) {
+        try {
+            String id = DocumentsContract.getTreeDocumentId(uri);
+            int colon = id.indexOf(':');
+            String path = colon >= 0 ? id.substring(colon + 1) : id;
+            if (path.isEmpty() || path.equals("/")) {
+                return "Internal storage";
+            }
+            return path;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private List<String> lines(EditText field) {

@@ -1,6 +1,6 @@
 # εlitεjαr
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.5** — class renaming with
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.6** — class renaming with
 two encryption layers and a UI that stays out of the way, that keeps everything the loader needs.
 
 ## What it does
@@ -65,9 +65,12 @@ environment; without one it prints a message and exits.
 
 `elitejar-<version>.apk` is the same obfuscator on a phone. Pick a jar with the system file
 browser, check the detected summary, choose a layer and press the **Obfuscate** button that
-stays pinned to the bottom of the screen. The Result card can share the jar or copy the
-mapping, and the app remembers the last output folder, file name and layer. Seed, autodetect,
-dry-run, keep and rename live under **Advanced options**.
+stays pinned to the bottom of the screen. The OUTPUT card shows the selected folder together
+with its real path (`Download/mods`). If a file with the chosen name already exists there, the
+new one gets a numeric prefix: `2mod-obf.jar`, then `3mod-obf.jar`, and the mapping follows the
+final name. The Result card can share the jar or copy the mapping, and the app remembers the
+last output folder, file name and layer. Seed, autodetect, dry-run, keep and rename live under
+**Advanced options**.
 
 ## Roadmap
 
@@ -79,9 +82,10 @@ dry-run, keep and rename live under **Advanced options**.
   bytes as the class name) ✅
 - 0.0.5 — simpler UI on both platforms: drag & drop, mod summary, collapsed advanced options,
   result card, sticky action bar ✅
-- 0.0.6 — string encryption
-- 0.0.7 — junk code
-- 0.0.8 — Yarn support
+- 0.0.6 — Android output: full folder path and numbered file names instead of overwriting ✅
+- 0.0.7 — string encryption
+- 0.0.8 — junk code
+- 0.0.9 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

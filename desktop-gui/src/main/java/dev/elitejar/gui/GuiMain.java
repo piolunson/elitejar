@@ -123,7 +123,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.0.5");
+            super("\u03B5lit\u03B5j\u03B1r 0.0.6");
             try {
                 prefs = Preferences.userRoot().node("dev/elitejar/gui");
             } catch (RuntimeException ignored) {
@@ -157,7 +157,7 @@ public final class GuiMain {
             JLabel brand = new JLabel("\u03B5lit\u03B5j\u03B1r");
             brand.setFont(brand.getFont().deriveFont(Font.BOLD, 26f));
             addLeft(body, brand, 0);
-            JLabel tagline = new JLabel("Class obfuscator for Fabric mods \u00B7 0.0.5");
+            JLabel tagline = new JLabel("Class obfuscator for Fabric mods \u00B7 0.0.6");
             tagline.setForeground(MUTED);
             addLeft(body, tagline, 14);
 

@@ -40,6 +40,7 @@ instead of using ProGuard/R8.
 | D25 | Old path hashing renamed to **class encryption layer 1** | 2026-12-03 | it hashes the new file names, not the class bytes |
 | D26 | **Layer 2**: class name = SHA-256 of the original class file bytes | 2026-12-03 | names carry no hint; references use the hash, package still shared per original package |
 | D27 | 0.0.5 is a **UI-only refresh** — core and output stay unchanged | 2026-12-03 | drop zone, mod card, Advanced collapsed, result card, sticky action bar |
+| D28 | Android never overwrites: taken names get a numeric prefix | 2026-12-03 | `2name-obf.jar`, `3name-obf.jar`; mapping follows the final jar name |
 
 ## Keep strategy (consequence of D17)
 
@@ -134,6 +135,7 @@ elitejar/
 - Release **v0.0.3** with `elitejar.jar` + `elitejar-0.0.3.apk` (hashed package paths).
 - Release **v0.0.4** with `elitejar.jar` + `elitejar-0.0.4.apk` (class encryption layers).
 - Release **v0.0.5** with `elitejar.jar` + `elitejar-0.0.5.apk` (UI refresh).
+- Release **v0.0.6** with `elitejar.jar` + `elitejar-0.0.6.apk` (Android output polish).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -170,7 +172,11 @@ elitejar/
   with Open folder / Copy mapping path, remembered seed and layer. Android: sticky bottom bar
   with progress and status, the same collapsed Advanced block, two-line layer radios, Result
   card with Share jar / Copy mapping, remembered output folder, file name and layer.
-- Next: string encryption (0.0.6).
+- 0.0.6 implemented: the Android OUTPUT card shows the chosen folder plus its readable tree path
+  (e.g. `Download/mods`). Saving never overwrites: when the name is taken the new file becomes
+  `2name`, `3name`, ... and the mapping is written next to it with the same prefix. Both files
+  are created through the same clash-aware helper.
+- Next: string encryption (0.0.7).
 
 ## Log
 
@@ -196,3 +202,6 @@ elitejar/
 - 2026-12-03 — 0.0.5: UI refresh on desktop and Android (drag & drop, mod summary card,
   collapsed Advanced and log, sticky action bar with progress, Result card with actions,
   remembered settings), tag + release v0.0.5. String encryption moved to 0.0.6.
+- 2026-12-03 — 0.0.6: Android output shows the full folder path and numbers taken file names
+  (`2mod-obf.jar`, ...), mapping follows the final name; tag + release v0.0.6. String
+  encryption moved to 0.0.7.
