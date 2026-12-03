@@ -19,6 +19,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
@@ -32,7 +33,7 @@ public final class GuiMain {
 
     public static void launch() {
         if (GraphicsEnvironment.isHeadless()) {
-            System.err.println("Brak środowiska graficznego. Użyj CLI:");
+            System.err.println("No graphical environment available. Use the CLI:");
             System.err.println("  java -jar elitejar.jar -file mod.jar");
             System.exit(2);
         }
@@ -44,12 +45,12 @@ public final class GuiMain {
         private final JTextField inputField = new JTextField(34);
         private final JTextField outputField = new JTextField(34);
         private final JTextField seedField = new JTextField("0", 6);
-        private final JCheckBox autodetectBox = new JCheckBox("Autodetekcja keep z metadanych", true);
-        private final JCheckBox dryRunBox = new JCheckBox("Dry-run (nie zapisuj)", false);
+        private final JCheckBox autodetectBox = new JCheckBox("Autodetect keep rules from mod metadata", true);
+        private final JCheckBox dryRunBox = new JCheckBox("Dry run (write nothing)", false);
         private final JTextArea keepArea = new JTextArea(6, 34);
         private final JTextArea renameArea = new JTextArea(3, 34);
         private final JTextArea logArea = new JTextArea(12, 70);
-        private final JButton runButton = new JButton("Obfuskuj");
+        private final JButton runButton = new JButton("Obfuscate");
 
         MainFrame() {
             super("εlitεjαr 0.0.0");
@@ -65,9 +66,9 @@ public final class GuiMain {
             root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
             root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-            root.add(row("Wejście: ", inputField, button("Przeglądaj", this::chooseInput)));
-            root.add(row("Wyjście: ", outputField, button("Zapisz jako", this::chooseOutput)));
-            root.add(row("Seed: ", seedField, Box.createHorizontalGlue()));
+            root.add(row("Input:  ", inputField, button("Browse", this::chooseInput)));
+            root.add(row("Output: ", outputField, button("Save as", this::chooseOutput)));
+            root.add(row("Seed:   ", seedField, Box.createHorizontalGlue()));
 
             JPanel checks = new JPanel();
             checks.setLayout(new BoxLayout(checks, BoxLayout.X_AXIS));
@@ -78,8 +79,8 @@ public final class GuiMain {
             checks.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
             root.add(checks);
 
-            root.add(titled("Keep — globy lub nazwy klas do zachowania", keepArea, 120));
-            root.add(titled("Rename — globy klas do wymuszonego rename", renameArea, 70));
+            root.add(titled("Keep - globs or class names that must keep their names", keepArea, 120));
+            root.add(titled("Rename - globs of classes to rename anyway", renameArea, 70));
 
             JPanel actions = new JPanel();
             actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
@@ -89,7 +90,7 @@ public final class GuiMain {
             root.add(actions);
 
             logArea.setEditable(false);
-            logArea.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12));
+            logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
             root.add(titled("Log", logArea, 240));
 
             runButton.addActionListener(this::runObfuscation);
@@ -146,7 +147,7 @@ public final class GuiMain {
 
         private Path chooseFile(boolean open) {
             JFileChooser chooser = new JFileChooser();
-            chooser.setFileFilter(new FileNameExtensionFilter("Pliki JAR", "jar"));
+            chooser.setFileFilter(new FileNameExtensionFilter("JAR archives", "jar"));
             int result = open
                     ? chooser.showOpenDialog(this)
                     : chooser.showSaveDialog(this);
@@ -159,7 +160,7 @@ public final class GuiMain {
             new Thread(() -> {
                 try {
                     Map<String, String> keeps = Obfuscator.detectKeeps(jar);
-                    log("wykryto " + keeps.size() + " klas do zachowania:");
+                    log("detected " + keeps.size() + " classes to keep:");
                     keeps.forEach((name, reason) -> log("  " + name.replace('/', '.') + "  (" + reason + ")"));
                     if (keepArea.getText().isBlank()) {
                         StringBuilder text = new StringBuilder();
@@ -167,7 +168,7 @@ public final class GuiMain {
                         SwingUtilities.invokeLater(() -> keepArea.setText(text.toString()));
                     }
                 } catch (Exception e) {
-                    log("nie udało się wykryć keep: " + e.getMessage());
+                    log("could not detect keep rules: " + e.getMessage());
                 }
             }, "detect-keeps").start();
         }
@@ -175,7 +176,7 @@ public final class GuiMain {
         private void runObfuscation(ActionEvent event) {
             String input = inputField.getText().trim();
             if (input.isEmpty()) {
-                log("podaj plik wejściowy");
+                log("choose an input file first");
                 return;
             }
 
@@ -190,7 +191,7 @@ public final class GuiMain {
             try {
                 options.seed = Long.parseLong(seedField.getText().trim());
             } catch (NumberFormatException e) {
-                log("seed musi być liczbą");
+                log("seed must be a number");
                 return;
             }
 
@@ -203,17 +204,17 @@ public final class GuiMain {
             new Thread(() -> {
                 try {
                     ObfuscationResult result = Obfuscator.run(options);
-                    result.warnings().forEach(warning -> log("uwaga: " + warning));
-                    log("gotowe — klas: " + result.classCount()
-                            + ", przemianowanych: " + result.renamedCount());
+                    result.warnings().forEach(warning -> log("warning: " + warning));
+                    log("done - classes: " + result.classCount()
+                            + ", renamed: " + result.renamedCount());
                     if (result.wroteFiles()) {
-                        log("wyjście: " + result.output());
+                        log("output:  " + result.output());
                         log("mapping: " + result.mappingFile());
                     } else {
-                        log("dry-run: nic nie zapisano");
+                        log("dry run: nothing written");
                     }
                 } catch (Exception e) {
-                    log("błąd: " + e.getMessage());
+                    log("error: " + e.getMessage());
                 } finally {
                     SwingUtilities.invokeLater(() -> runButton.setEnabled(true));
                 }

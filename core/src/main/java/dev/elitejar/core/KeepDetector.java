@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Znajduje klasy, których nie wolno przemianować: entrypointy Fabric, mixiny,
- * access widenery i implementacje ServiceLoader.
+ * Finds classes that must keep their names: Fabric entrypoints, mixins,
+ * access wideners and ServiceLoader implementations.
  */
 public final class KeepDetector {
 
@@ -31,7 +31,7 @@ public final class KeepDetector {
 
         byte[] fabricModJson = entries.get("fabric.mod.json");
         if (fabricModJson == null) {
-            warnings.add("brak fabric.mod.json — autodetekcja ograniczona");
+            warnings.add("no fabric.mod.json - autodetection is limited");
         } else {
             try {
                 JsonObject root = JsonParser.parseString(text(fabricModJson)).getAsJsonObject();
@@ -39,7 +39,7 @@ public final class KeepDetector {
                 readMixinList(root, mixinConfigs);
                 readAccessWidenerList(root, warnings);
             } catch (RuntimeException e) {
-                warnings.add("nie udało się sparsować fabric.mod.json: " + e.getMessage());
+                warnings.add("failed to parse fabric.mod.json: " + e.getMessage());
             }
         }
 
@@ -137,7 +137,7 @@ public final class KeepDetector {
         if (accessWidener != null && accessWidener.isJsonPrimitive()) {
             String file = accessWidener.getAsString();
             if (!file.isBlank()) {
-                warnings.add("access widener: " + file + " (klasy z niego zachowane)");
+                warnings.add("access widener: " + file + " (classes from it are kept)");
             }
         }
     }
@@ -145,7 +145,7 @@ public final class KeepDetector {
     private static void readMixinConfig(String configName, byte[] data,
                                         Map<String, String> kept, List<String> warnings) {
         if (data == null) {
-            warnings.add("mixin config nie istnieje w jarze: " + configName);
+            warnings.add("mixin config missing from jar: " + configName);
             return;
         }
         try {
@@ -173,7 +173,7 @@ public final class KeepDetector {
                 addClassRef(plugin.getAsString(), kept, "mixin plugin (" + configName + ")");
             }
         } catch (RuntimeException e) {
-            warnings.add("nie udało się sparsować " + configName + ": " + e.getMessage());
+            warnings.add("failed to parse " + configName + ": " + e.getMessage());
         }
     }
 

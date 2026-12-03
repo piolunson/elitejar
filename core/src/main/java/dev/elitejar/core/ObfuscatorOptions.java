@@ -6,12 +6,11 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Ustawienia jednego przebiegu obfuskacji. Wszystko, co da się ustawić, jest tutaj —
- * CLI i GUI tylko wypełniają ten obiekt.
+ * Settings for a single obfuscation run. CLI and GUI only fill this object.
  */
 public final class ObfuscatorOptions {
 
-    /** Pakiety, których nigdy nie ruszamy. */
+    /** Packages we never rename. */
     public static final List<String> DEFAULT_PROTECTED = List.of(
             "java/", "javax/", "jdk/", "sun/", "com/sun/", "com/mojang/",
             "net/minecraft/", "net/fabricmc/", "net/minecraftforge/", "net/neoforged/",
@@ -22,10 +21,10 @@ public final class ObfuscatorOptions {
     public Path output;
     public Path mappingFile;
 
-    /** Globy klas, które mają zostać z oryginalną nazwą. */
+    /** Globs of classes that keep their original names. */
     public final List<String> keepPatterns = new ArrayList<>();
 
-    /** Globy klas, które mają zostać przemianowane mimo autodetekcji. */
+    /** Globs of classes renamed even if autodetection would keep them. */
     public final List<String> renamePatterns = new ArrayList<>();
 
     public final List<String> protectedPrefixes = new ArrayList<>(DEFAULT_PROTECTED);

@@ -15,45 +15,45 @@ import java.util.concurrent.Callable;
         name = "elitejar",
         mixinStandardHelpOptions = true,
         version = "elitejar 0.0.0",
-        description = "Obfuskator JAR-ów (rename klas) dla modów Fabric.",
+        description = "JAR obfuscator (class renaming) for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
 
     @Option(names = {"-file", "-i", "--input"}, required = true, paramLabel = "<mod.jar>",
-            description = "Wejściowy jar.")
+            description = "Input jar.")
     private Path input;
 
     @Option(names = {"-o", "--output"}, paramLabel = "<out.jar>",
-            description = "Wyjściowy jar (domyślnie <nazwa>-obf.jar).")
+            description = "Output jar (default: <name>-obf.jar).")
     private Path output;
 
     @Option(names = {"-m", "--mapping"}, paramLabel = "<mapping.txt>",
-            description = "Plik mapowania (domyślnie obok wyjścia).")
+            description = "Mapping file (default: next to the output).")
     private Path mapping;
 
     @Option(names = "--keep", paramLabel = "<glob>",
-            description = "Zachowaj nazwę klasy (można wielokrotnie).")
+            description = "Keep a class name (repeatable).")
     private List<String> keep = new ArrayList<>();
 
     @Option(names = "--rename", paramLabel = "<glob>",
-            description = "Przemianuj klasę mimo autodetekcji (można wielokrotnie).")
+            description = "Rename a class anyway (repeatable).")
     private List<String> rename = new ArrayList<>();
 
     @Option(names = "--no-autodetect",
-            description = "Wyłącz autodetekcję keep z metadanych moda.")
+            description = "Disable keep autodetection from mod metadata.")
     private boolean noAutodetect;
 
     @Option(names = "--seed", paramLabel = "<n>",
-            description = "Ziarno generatora nazw (domyślnie 0).")
+            description = "Name generator seed (default 0).")
     private long seed;
 
     @Option(names = "--dry-run",
-            description = "Pokaż plan, nie zapisuj plików.")
+            description = "Print the plan, write nothing.")
     private boolean dryRun;
 
     @Option(names = {"-v", "--verbose"},
-            description = "Szczegółowe logi.")
+            description = "Verbose logs.")
     private boolean verbose;
 
     @Override
@@ -73,20 +73,20 @@ public final class ObfuscateCommand implements Callable<Integer> {
         try {
             ObfuscationResult result = Obfuscator.run(options);
             for (String warning : result.warnings()) {
-                System.out.println("uwaga: " + warning);
+                System.out.println("warning: " + warning);
             }
             if (result.wroteFiles()) {
-                System.out.println("wyjście: " + result.output());
+                System.out.println("output:  " + result.output());
                 System.out.println("mapping: " + result.mappingFile());
             } else {
-                System.out.println("dry-run: nic nie zapisano");
+                System.out.println("dry run: nothing written");
             }
             return 0;
         } catch (IllegalArgumentException e) {
-            System.err.println("błąd: " + e.getMessage());
+            System.err.println("error: " + e.getMessage());
             return 1;
         } catch (Exception e) {
-            System.err.println("błąd: " + e.getMessage());
+            System.err.println("error: " + e.getMessage());
             if (verbose) {
                 e.printStackTrace();
             }

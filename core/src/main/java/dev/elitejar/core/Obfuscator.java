@@ -24,13 +24,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-/** 0.0.0: rename klas z zachowaniem tego, czego wymaga Fabric. */
+/** 0.0.0: class renaming that keeps everything Fabric needs. */
 public final class Obfuscator {
 
     private Obfuscator() {
     }
 
-    /** Zwraca klasy, które autodetekcja każe zachować (nazwa wewnętrzna -> powód). */
+    /** Returns the classes autodetection keeps (internal name -> reason). */
     public static Map<String, String> detectKeeps(Path jar) throws IOException {
         return KeepDetector.scan(readZip(jar)).kept();
     }
@@ -38,22 +38,22 @@ public final class Obfuscator {
     public static ObfuscationResult run(ObfuscatorOptions opts) throws IOException {
         Objects.requireNonNull(opts, "opts");
         if (opts.input == null) {
-            throw new IllegalArgumentException("brak pliku wejściowego (-file)");
+            throw new IllegalArgumentException("missing input file (-file)");
         }
         if (!Files.isRegularFile(opts.input)) {
-            throw new IllegalArgumentException("nie ma pliku: " + opts.input);
+            throw new IllegalArgumentException("no such file: " + opts.input);
         }
 
         Path output = opts.output != null ? opts.output : defaultOutput(opts.input);
         Path mappingFile = opts.mappingFile != null ? opts.mappingFile : defaultMapping(output);
         if (Files.exists(output) && Files.isSameFile(output, opts.input)) {
-            throw new IllegalArgumentException("wyjście nie może nadpisywać wejścia: " + output);
+            throw new IllegalArgumentException("output must not overwrite input: " + output);
         }
 
         Map<String, byte[]> entries = readZip(opts.input);
         Map<String, ClassEntry> classIndex = indexClasses(entries);
         if (classIndex.isEmpty()) {
-            throw new IllegalArgumentException("w jarze nie ma klas: " + opts.input);
+            throw new IllegalArgumentException("no classes in jar: " + opts.input);
         }
 
         KeepDetector.Scan scan = opts.autodetect
@@ -103,7 +103,7 @@ public final class Obfuscator {
                 }
             }
         }
-        opts.log.accept("klas: " + names.size() + ", keep: " + kept.size() + ", rename: " + mapping.size());
+        opts.log.accept("classes: " + names.size() + ", kept: " + kept.size() + ", renamed: " + mapping.size());
 
         Remapper remapper = new MapRemapper(mapping);
         Map<String, byte[]> rewritten = new LinkedHashMap<>();
@@ -121,11 +121,11 @@ public final class Obfuscator {
         }
 
         if (opts.dryRun) {
-            opts.log.accept("dry-run: plan gotowy, nic nie zapisano");
+            opts.log.accept("dry-run: plan ready, nothing written");
         } else {
             writeJar(output, rewritten);
             writeMapping(mappingFile, mapping);
-            opts.log.accept("zapisano: " + output);
+            opts.log.accept("written:  " + output);
             opts.log.accept("mapping:  " + mappingFile);
         }
 
@@ -139,9 +139,9 @@ public final class Obfuscator {
         boolean forcedRename = GlobMatcher.matchesAny(opts.renamePatterns, name);
         if (isProtected(name, opts.protectedPrefixes)) {
             if (forcedRename) {
-                warnings.add("--rename zignorowane dla chronionej klasy " + ClassNames.dotted(name));
+                warnings.add("--rename ignored for protected class " + ClassNames.dotted(name));
             }
-            return "pakiet chroniony";
+            return "protected package";
         }
         if (forcedRename) {
             return null;

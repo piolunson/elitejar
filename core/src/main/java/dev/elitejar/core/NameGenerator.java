@@ -3,7 +3,7 @@ package dev.elitejar.core;
 import java.util.Random;
 import java.util.Set;
 
-/** Deterministyczny generator krótkich nazw — ten sam seed = te same nazwy. */
+/** Deterministic short-name generator: same seed gives the same names. */
 final class NameGenerator {
 
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz";

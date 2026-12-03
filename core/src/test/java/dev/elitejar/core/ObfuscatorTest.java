@@ -43,18 +43,18 @@ class ObfuscatorTest {
         assertTrue(result.wroteFiles());
 
         Map<String, byte[]> entries = readJar(result.output());
-        assertTrue(entries.containsKey("fabric.mod.json"), "zasoby muszą zostać");
-        assertTrue(entries.containsKey("com/example/mod/ExampleMod.class"), "entrypoint musi zostać");
-        assertTrue(entries.containsKey("com/example/mod/mixin/ExampleMixin.class"), "mixin musi zostać");
-        assertFalse(entries.containsKey("com/example/mod/Helper.class"), "Helper powinien być przemianowany");
-        assertFalse(entries.containsKey("com/example/mod/internal/Hidden.class"), "Hidden powinien być przemianowany");
+        assertTrue(entries.containsKey("fabric.mod.json"), "resources must survive");
+        assertTrue(entries.containsKey("com/example/mod/ExampleMod.class"), "entrypoint must be kept");
+        assertTrue(entries.containsKey("com/example/mod/mixin/ExampleMixin.class"), "mixin must be kept");
+        assertFalse(entries.containsKey("com/example/mod/Helper.class"), "Helper should be renamed");
+        assertFalse(entries.containsKey("com/example/mod/internal/Hidden.class"), "Hidden should be renamed");
         assertEquals(2, result.renamedCount());
 
         String fabricJson = new String(entries.get("fabric.mod.json"), StandardCharsets.UTF_8);
         assertTrue(fabricJson.contains("com.example.mod.ExampleMod::onInitialize"),
-                "w 0.0.0 metadane nie są przepisywane");
+                "0.0.0 does not rewrite metadata");
 
-        assertTrue(Files.exists(result.mappingFile()), "mapping.txt musi powstać");
+        assertTrue(Files.exists(result.mappingFile()), "mapping.txt must be written");
         String mapping = Files.readString(result.mappingFile());
         assertTrue(mapping.contains("com.example.mod.Helper -> com.example.mod."));
 
@@ -63,7 +63,7 @@ class ObfuscatorTest {
                 ClassLoader.getPlatformClassLoader())) {
             Class<?> mod = Class.forName("com.example.mod.ExampleMod", true, loader);
             assertEquals("helper-ok", mod.getField("GREETING").get(null),
-                    "referencje do przemianowanych klas muszą działać");
+                    "references to renamed classes must still work");
         }
     }
 
@@ -165,7 +165,7 @@ class ObfuscatorTest {
 
     private void compile(Map<String, String> sources, Path classesDir) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "test wymaga JDK (kompilatora)");
+        assertNotNull(compiler, "tests require a JDK compiler");
 
         Path srcDir = tmp.resolve("src");
         List<File> files = new ArrayList<>();
@@ -182,7 +182,7 @@ class ObfuscatorTest {
             List<String> options = List.of("-d", classesDir.toString(), "-proc:none", "--release", "21");
             boolean ok = compiler.getTask(null, fileManager, null, options, null,
                     fileManager.getJavaFileObjectsFromFiles(files)).call();
-            assertTrue(ok, "kompilacja fixture nie powiodła się");
+            assertTrue(ok, "fixture compilation failed");
         }
     }
 
