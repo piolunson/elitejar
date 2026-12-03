@@ -1,0 +1,309 @@
+package dev.elitejar.core;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.Remapper;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+/** 0.0.0: rename klas z zachowaniem tego, czego wymaga Fabric. */
+public final class Obfuscator {
+
+    private Obfuscator() {
+    }
+
+    /** Zwraca klasy, które autodetekcja każe zachować (nazwa wewnętrzna -> powód). */
+    public static Map<String, String> detectKeeps(Path jar) throws IOException {
+        return KeepDetector.scan(readZip(jar)).kept();
+    }
+
+    public static ObfuscationResult run(ObfuscatorOptions opts) throws IOException {
+        Objects.requireNonNull(opts, "opts");
+        if (opts.input == null) {
+            throw new IllegalArgumentException("brak pliku wejściowego (-file)");
+        }
+        if (!Files.isRegularFile(opts.input)) {
+            throw new IllegalArgumentException("nie ma pliku: " + opts.input);
+        }
+
+        Path output = opts.output != null ? opts.output : defaultOutput(opts.input);
+        Path mappingFile = opts.mappingFile != null ? opts.mappingFile : defaultMapping(output);
+        if (Files.exists(output) && Files.isSameFile(output, opts.input)) {
+            throw new IllegalArgumentException("wyjście nie może nadpisywać wejścia: " + output);
+        }
+
+        Map<String, byte[]> entries = readZip(opts.input);
+        Map<String, ClassEntry> classIndex = indexClasses(entries);
+        if (classIndex.isEmpty()) {
+            throw new IllegalArgumentException("w jarze nie ma klas: " + opts.input);
+        }
+
+        KeepDetector.Scan scan = opts.autodetect
+                ? KeepDetector.scan(entries)
+                : new KeepDetector.Scan(Map.of(), List.of());
+        List<String> warnings = new ArrayList<>(scan.warnings());
+
+        List<String> names = new ArrayList<>(classIndex.keySet());
+        names.sort(Comparator.naturalOrder());
+
+        Set<String> kept = new LinkedHashSet<>();
+        Map<String, String> reasons = new LinkedHashMap<>();
+        for (String name : names) {
+            String reason = decideKeep(name, opts, scan.kept(), warnings);
+            if (reason != null) {
+                kept.add(name);
+                reasons.put(name, reason);
+            }
+        }
+
+        Set<String> used = new HashSet<>(kept);
+        NameGenerator generator = new NameGenerator(opts.seed);
+        Map<String, String> mapping = new LinkedHashMap<>();
+        for (String name : names) {
+            if (kept.contains(name)) {
+                continue;
+            }
+            String pkg = ClassNames.packageOf(name);
+            String simple;
+            String candidate;
+            do {
+                simple = generator.next();
+                candidate = pkg.isEmpty() ? simple : pkg + "/" + simple;
+            } while (used.contains(candidate) || NameGenerator.isReserved(simple));
+            used.add(candidate);
+            mapping.put(name, candidate);
+        }
+
+        if (opts.verbose) {
+            for (String name : names) {
+                String reason = reasons.get(name);
+                if (reason != null) {
+                    opts.log.accept("keep   " + ClassNames.dotted(name) + "  (" + reason + ")");
+                } else {
+                    opts.log.accept("rename " + ClassNames.dotted(name) + " -> "
+                            + ClassNames.dotted(mapping.get(name)));
+                }
+            }
+        }
+        opts.log.accept("klas: " + names.size() + ", keep: " + kept.size() + ", rename: " + mapping.size());
+
+        Remapper remapper = new MapRemapper(mapping);
+        Map<String, byte[]> rewritten = new LinkedHashMap<>();
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            ClassEntry ce = toClassEntry(entry.getKey());
+            if (ce != null) {
+                String newInternal = mapping.getOrDefault(ce.internalName(), ce.internalName());
+                rewritten.put(ce.versionPrefix() + newInternal + ".class",
+                        remapClass(entry.getValue(), remapper));
+            } else if ("META-INF/MANIFEST.MF".equals(entry.getKey())) {
+                rewritten.put(entry.getKey(), remapManifest(entry.getValue(), mapping));
+            } else {
+                rewritten.put(entry.getKey(), entry.getValue());
+            }
+        }
+
+        if (opts.dryRun) {
+            opts.log.accept("dry-run: plan gotowy, nic nie zapisano");
+        } else {
+            writeJar(output, rewritten);
+            writeMapping(mappingFile, mapping);
+            opts.log.accept("zapisano: " + output);
+            opts.log.accept("mapping:  " + mappingFile);
+        }
+
+        Map<String, String> mappingView = Collections.unmodifiableMap(new LinkedHashMap<>(mapping));
+        return new ObfuscationResult(output, mappingFile, names.size(), mapping.size(),
+                !opts.dryRun, mappingView, List.copyOf(warnings));
+    }
+
+    private static String decideKeep(String name, ObfuscatorOptions opts,
+                                     Map<String, String> detected, List<String> warnings) {
+        boolean forcedRename = GlobMatcher.matchesAny(opts.renamePatterns, name);
+        if (isProtected(name, opts.protectedPrefixes)) {
+            if (forcedRename) {
+                warnings.add("--rename zignorowane dla chronionej klasy " + ClassNames.dotted(name));
+            }
+            return "pakiet chroniony";
+        }
+        if (forcedRename) {
+            return null;
+        }
+        if (GlobMatcher.matchesAny(opts.keepPatterns, name)) {
+            return "--keep";
+        }
+        return detected.get(name);
+    }
+
+    private static boolean isProtected(String internalName, List<String> prefixes) {
+        for (String raw : prefixes) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String prefix = raw.trim().replace('.', '/');
+            if (!prefix.endsWith("/")) {
+                prefix = prefix + "/";
+            }
+            if (internalName.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<String, byte[]> readZip(Path jar) throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            Enumeration<? extends ZipEntry> enumeration = zip.entries();
+            while (enumeration.hasMoreElements()) {
+                ZipEntry entry = enumeration.nextElement();
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                try (var in = zip.getInputStream(entry)) {
+                    entries.put(entry.getName(), in.readAllBytes());
+                }
+            }
+        }
+        return entries;
+    }
+
+    private static Map<String, ClassEntry> indexClasses(Map<String, byte[]> entries) {
+        Map<String, ClassEntry> index = new LinkedHashMap<>();
+        for (String entryName : entries.keySet()) {
+            ClassEntry ce = toClassEntry(entryName);
+            if (ce != null) {
+                index.put(ce.internalName(), ce);
+            }
+        }
+        return index;
+    }
+
+    private static ClassEntry toClassEntry(String entryName) {
+        if (!entryName.endsWith(".class")) {
+            return null;
+        }
+        String versionPrefix = "";
+        String rest = entryName;
+        String multiRelease = "META-INF/versions/";
+        if (rest.startsWith(multiRelease)) {
+            int slash = rest.indexOf('/', multiRelease.length());
+            if (slash < 0) {
+                return null;
+            }
+            versionPrefix = rest.substring(0, slash + 1);
+            rest = rest.substring(slash + 1);
+        }
+        if (rest.equals("module-info.class") || rest.endsWith("/module-info.class")) {
+            return null;
+        }
+        String internalName = rest.substring(0, rest.length() - ".class".length());
+        if (internalName.isEmpty()) {
+            return null;
+        }
+        return new ClassEntry(entryName, versionPrefix, internalName);
+    }
+
+    private static byte[] remapClass(byte[] bytes, Remapper remapper) {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(0);
+        reader.accept(new ClassRemapper(writer, remapper), 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] remapManifest(byte[] bytes, Map<String, String> mapping) {
+        StringBuilder out = new StringBuilder();
+        for (String line : new String(bytes, StandardCharsets.UTF_8).split("\r\n|\n", -1)) {
+            String result = line;
+            if (line.startsWith("Main-Class:")) {
+                String value = line.substring("Main-Class:".length()).trim();
+                String mapped = mapping.get(value.replace('.', '/'));
+                if (mapped != null) {
+                    result = "Main-Class: " + ClassNames.dotted(mapped);
+                }
+            }
+            out.append(result).append("\r\n");
+        }
+        return out.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void writeJar(Path target, Map<String, byte[]> entries) throws IOException {
+        createParent(target);
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(target))) {
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                ZipEntry zipEntry = new ZipEntry(entry.getKey());
+                zipEntry.setTime(0L);
+                zip.putNextEntry(zipEntry);
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+    }
+
+    private static void writeMapping(Path target, Map<String, String> mapping) throws IOException {
+        createParent(target);
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<String, String> entry : mapping.entrySet()) {
+            lines.add(ClassNames.dotted(entry.getKey()) + " -> " + ClassNames.dotted(entry.getValue()));
+        }
+        lines.sort(Comparator.naturalOrder());
+        Files.write(target, lines, StandardCharsets.UTF_8);
+    }
+
+    private static void createParent(Path file) throws IOException {
+        Path parent = file.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+    }
+
+    private static Path defaultOutput(Path input) {
+        String fileName = input.getFileName().toString();
+        String base = fileName.toLowerCase().endsWith(".jar")
+                ? fileName.substring(0, fileName.length() - 4)
+                : fileName;
+        return input.resolveSibling(base + "-obf.jar");
+    }
+
+    private static Path defaultMapping(Path output) {
+        String fileName = output.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+        return output.resolveSibling(base + ".mapping.txt");
+    }
+
+    private record ClassEntry(String entryName, String versionPrefix, String internalName) {
+    }
+
+    private static final class MapRemapper extends Remapper {
+
+        private final Map<String, String> mapping;
+
+        private MapRemapper(Map<String, String> mapping) {
+            this.mapping = mapping;
+        }
+
+        @Override
+        public String map(String internalName) {
+            String mapped = mapping.get(internalName);
+            return mapped != null ? mapped : internalName;
+        }
+    }
+}
