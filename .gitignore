@@ -2,6 +2,7 @@ build/
 .gradle/
 out/
 *.mapping.txt
+*.apk
 *.class
 .idea/
 *.iml

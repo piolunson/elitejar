@@ -50,8 +50,11 @@ options. It needs a graphical environment; without one it prints a message and e
 ## Roadmap
 
 - 0.0.0 — class renaming, CLI + desktop GUI, mapping.txt ✅
-- 0.0.1 — Android app
-- 0.0.2 — string encryption
-- 0.0.3 — junk code
-- 0.0.4 — Yarn support
+- 0.0.1 — Android app ✅
+- 0.0.2 — Android refresh: dark theme, file picker, mod autodetection, output folder ✅
+- 0.0.3 — string encryption
+- 0.0.4 — junk code
+- 0.0.5 — Yarn support
 - later — retrace CLI
+
+Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

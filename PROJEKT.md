@@ -124,20 +124,28 @@ elitejar/
 
 - Repo: **https://github.com/piolunson/elitejar** (public, account `piolunson`).
 - Release **v0.0.0** with `elitejar.jar` asset.
-- Push procedure: clone into `/tmp` (sha256), `git archive` the workspace tree into it,
+- Release **v0.0.1** with `elitejar.jar` + `elitejar-0.0.1.apk`.
+- Release **v0.0.2** with `elitejar.jar` + `elitejar-0.0.2.apk` (mobile refresh).
+- Rule: **every update gets a new tag and release** with both assets.
+- Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
 
 ## Status
 
 - 0.0.0 implemented: core + CLI + desktop GUI, fat jar, wrapper, 3/3 tests green.
 - 0.0.1 implemented: Android APK on top of the same core (SAF picker, save jar + mapping),
-  everything translated to English. APK: `android/build/outputs/apk/debug/android-debug.apk`
-  (~272 KB, debug-signed, minSdk 26, targetSdk 35).
+  everything translated to English.
+- 0.0.2 implemented: mobile refresh — dark theme, tappable input card that opens the system
+  file browser, `ModProfile` autodetection (Fabric/Quilt/Forge/NeoForge/plain, mod id, name,
+  version, class/entrypoint/mixin counts, autodetected keeps), editable output file name and
+  output folder picker (jar + mapping written straight into the chosen folder).
+  Version is shown from `BuildConfig.VERSION_NAME`.
 - Verified: `--help`, headless GUI message with exit code 2, dry run on a real jar
-  (10 classes → 10 renames), end-to-end test loading an obfuscated mod.
+  (10 classes → 10 renames), end-to-end test loading an obfuscated mod, `ModProfile` on a
+  plain jar and on a synthetic Fabric jar.
 - Not verified: desktop GUI window visuals and the APK on a real device (VM has no display
   and no emulator). APK was only checked to build and to contain the core classes in its dex.
-- Next: string encryption (0.0.2).
+- Next: string encryption (0.0.3).
 
 ## Log
 
@@ -151,3 +159,6 @@ elitejar/
 - 2026-12-03 — everything translated to English (D22); mobile support next.
 - 2026-12-03 — Android module added, SDK installed, APK builds and dex contains core; desktop
   tests still green after `--release 17`. Next: string encryption.
+- 2026-12-03 — 0.0.2: mobile UI rebuilt (dark theme, input picker card, autodetection summary,
+  output file name + folder), `ModProfile` added to core, versions bumped, tag + release v0.0.2.
+  String encryption moved to 0.0.3.
