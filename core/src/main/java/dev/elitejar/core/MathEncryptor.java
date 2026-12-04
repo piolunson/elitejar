@@ -33,26 +33,40 @@ final class MathEncryptor {
     static final class Stats {
         final int constants;
         final int classes;
+        final int skipped;
 
-        Stats(int constants, int classes) {
+        Stats(int constants, int classes, int skipped) {
             this.constants = constants;
             this.classes = classes;
+            this.skipped = skipped;
         }
     }
+
+    /**
+     * First class file version that allows {@code ldc} of an {@code int} constant in every
+     * position this pass can produce. Older classes are left untouched instead of risking a
+     * {@code VerifyError}.
+     */
+    static final int MIN_VERSION = 49;
 
     private MathEncryptor() {
     }
 
     static Stats run(Map<String, byte[]> classes, ObfuscatorOptions opts, MathLayer layer) {
         if (layer == MathLayer.OFF) {
-            return new Stats(0, 0);
+            return new Stats(0, 0, 0);
         }
 
         int constants = 0;
         int touched = 0;
+        int skipped = 0;
         for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
             String name = entry.getKey();
             if (!name.endsWith(".class") || name.endsWith("module-info.class")) {
+                continue;
+            }
+            if (readVersion(entry.getValue()) < MIN_VERSION) {
+                skipped++;
                 continue;
             }
             int[] count = {0};
@@ -63,7 +77,17 @@ final class MathEncryptor {
                 touched++;
             }
         }
-        return new Stats(constants, touched);
+        return new Stats(constants, touched, skipped);
+    }
+
+    /** Major version from the class header, or 0 for bytes that are not a class file. */
+    static int readVersion(byte[] bytes) {
+        if (bytes == null || bytes.length < 8
+                || (bytes[0] & 0xFF) != 0xCA || (bytes[1] & 0xFF) != 0xFE
+                || (bytes[2] & 0xFF) != 0xBA || (bytes[3] & 0xFF) != 0xBE) {
+            return 0;
+        }
+        return ((bytes[6] & 0xFF) << 8) | (bytes[7] & 0xFF);
     }
 
     private static byte[] rewrite(byte[] bytes, String className, MathLayer layer, long seed,

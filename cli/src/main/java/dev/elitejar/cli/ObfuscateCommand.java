@@ -1,6 +1,7 @@
 package dev.elitejar.cli;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.MathLayer;
 import dev.elitejar.core.ObfuscationResult;
@@ -18,8 +19,9 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.0.9",
-        description = "JAR obfuscator (class renaming + string and math encryption) for Fabric mods.",
+        version = "elitejar 0.1.0",
+        description = "JAR obfuscator (class renaming, string/math encryption, junk code) "
+                + "for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
@@ -78,6 +80,11 @@ public final class ObfuscateCommand implements Callable<Integer> {
                     + "equivalent arithmetic expression; off leaves the numbers readable.")
     private String math = "strong";
 
+    @Option(names = "--junk", paramLabel = "<off|light|strong|insane>", defaultValue = "strong",
+            description = "Junk code (stage 6): straight-line dead arithmetic at the start of "
+                    + "every method; off leaves the methods alone.")
+    private String junk = "strong";
+
     @Option(names = "--seed", paramLabel = "<n>",
             description = "Name generator and key seed (default 0).")
     private long seed;
@@ -96,11 +103,13 @@ public final class ObfuscateCommand implements Callable<Integer> {
         StringLayer stringLayer;
         KeyMode keyMode;
         MathLayer mathLayer;
+        JunkLayer junkLayer;
         try {
             classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
             stringLayer = StringLayer.fromId(strings);
             keyMode = KeyMode.fromId(stringKey);
             mathLayer = MathLayer.fromId(math);
+            junkLayer = JunkLayer.fromId(junk);
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             return 2;
@@ -122,6 +131,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.stringKey = keyMode;
         options.stringGroupSize = stringGroup;
         options.math = mathLayer;
+        options.junk = junkLayer;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

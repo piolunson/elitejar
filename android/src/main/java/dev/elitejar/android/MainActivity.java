@@ -55,6 +55,7 @@ import java.util.concurrent.Executors;
 import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.FileNames;
 import dev.elitejar.core.HelpText;
+import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.MathLayer;
 import dev.elitejar.core.ModProfile;
@@ -141,6 +142,7 @@ public final class MainActivity extends Activity {
     private final List<RadioButton> stringRadios = new ArrayList<>();
     private final List<RadioButton> keyRadios = new ArrayList<>();
     private final List<RadioButton> mathRadios = new ArrayList<>();
+    private final List<RadioButton> junkRadios = new ArrayList<>();
     private final List<RadioButton> paletteRadios = new ArrayList<>();
     private final List<RadioButton> fontRadios = new ArrayList<>();
     private final List<RadioButton> helpRadios = new ArrayList<>();
@@ -475,6 +477,23 @@ public final class MainActivity extends Activity {
         mathHint.setPadding(0, dp(4), 0, 0);
         card.addView(mathHint);
 
+        card.addView(section("6 \u00B7 JUNK CODE"), spaced(dp(16)));
+
+        RadioGroup junk = new RadioGroup(this);
+        junk.setOrientation(RadioGroup.VERTICAL);
+        junkRadios.clear();
+        junkRadios.add(radio(junk, "Off - no junk code"));
+        junkRadios.add(radio(junk, "Light - one junk block per method"));
+        junkRadios.add(radio(junk, "Strong - two junk blocks per method"));
+        junkRadios.add(radio(junk, "Insane - four junk blocks per method"));
+        junkRadios.get(2).setChecked(true);
+        card.addView(junk, spaced(dp(2)));
+
+        TextView junkHint = text("Dead arithmetic at the start of every method; it never "
+                + "branches, allocates or touches a local.", 11f, mutedColor);
+        junkHint.setPadding(0, dp(4), 0, 0);
+        card.addView(junkHint);
+
         advancedToggle = text("\u25B8 Advanced options", 13f, accent);
         advancedToggle.setPadding(0, dp(16), 0, dp(4));
         advancedToggle.setClickable(true);
@@ -783,6 +802,7 @@ public final class MainActivity extends Activity {
         state.strings = selectedStringsIndex();
         state.key = selectedKeyIndex();
         state.math = selectedMathIndex();
+        state.junk = selectedJunkIndex();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
         state.result = resultMessage == null ? "" : resultMessage.getText().toString();
@@ -813,6 +833,9 @@ public final class MainActivity extends Activity {
         if (state.math >= 0 && state.math < mathRadios.size()) {
             mathRadios.get(state.math).setChecked(true);
         }
+        if (state.junk >= 0 && state.junk < junkRadios.size()) {
+            junkRadios.get(state.junk).setChecked(true);
+        }
         status.setText(state.status);
         log.setText(state.log);
         resultMessage.setText(state.result);
@@ -838,6 +861,7 @@ public final class MainActivity extends Activity {
         int strings;
         int key;
         int math;
+        int junk;
         String status;
         String log;
         String result;
@@ -867,6 +891,10 @@ public final class MainActivity extends Activity {
         int math = prefs.getInt("math", MathLayer.STRONG.id());
         if (math >= 0 && math < mathRadios.size()) {
             mathRadios.get(math).setChecked(true);
+        }
+        int junk = prefs.getInt("junk", JunkLayer.STRONG.id());
+        if (junk >= 0 && junk < junkRadios.size()) {
+            junkRadios.get(junk).setChecked(true);
         }
 
         String tree = prefs.getString("outputTree", null);
@@ -900,6 +928,7 @@ public final class MainActivity extends Activity {
                 .putInt("strings", selectedStringsIndex())
                 .putInt("stringKey", selectedKeyIndex())
                 .putInt("math", selectedMathIndex())
+                .putInt("junk", selectedJunkIndex())
                 .apply();
     }
 
@@ -1125,6 +1154,7 @@ public final class MainActivity extends Activity {
         options.stringKey = selectedKeyMode();
         options.stringGroupSize = groupSize();
         options.math = selectedMath();
+        options.junk = selectedJunk();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -1586,6 +1616,19 @@ public final class MainActivity extends Activity {
 
     private int selectedMathIndex() {
         return selectedIndex(mathRadios, 2);
+    }
+
+    private JunkLayer selectedJunk() {
+        return switch (selectedJunkIndex()) {
+            case 0 -> JunkLayer.OFF;
+            case 1 -> JunkLayer.LIGHT;
+            case 3 -> JunkLayer.INSANE;
+            default -> JunkLayer.STRONG;
+        };
+    }
+
+    private int selectedJunkIndex() {
+        return selectedIndex(junkRadios, 2);
     }
 
     private KeyMode selectedKeyMode() {

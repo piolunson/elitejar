@@ -77,6 +77,7 @@ public final class Obfuscator {
         ClassLayer layer = opts.layer != null ? opts.layer : ClassLayer.LAYER_1;
         StringLayer stringLayer = opts.strings != null ? opts.strings : StringLayer.OFF;
         MathLayer mathLayer = opts.math != null ? opts.math : MathLayer.STRONG;
+        JunkLayer junkLayer = opts.junk != null ? opts.junk : JunkLayer.STRONG;
         KeyMode keyMode = opts.stringKey != null ? opts.stringKey : KeyMode.SEPARATE;
         Set<String> used = new HashSet<>(kept);
         Set<String> contentNames = new HashSet<>();
@@ -172,7 +173,17 @@ public final class Obfuscator {
         if (mathLayer != MathLayer.OFF) {
             MathEncryptor.Stats math = MathEncryptor.run(rewritten, opts, mathLayer);
             opts.log.accept("math: " + math.constants + " numeric constants rewritten in "
-                    + math.classes + " classes \u00B7 " + mathLayer.label());
+                    + math.classes + " classes \u00B7 " + mathLayer.label()
+                    + (math.skipped > 0 ? " \u00B7 skipped " + math.skipped
+                    + " pre-Java-5 classes" : ""));
+        }
+
+        if (junkLayer != JunkLayer.OFF) {
+            JunkEncryptor.Stats junk = JunkEncryptor.run(rewritten, opts, junkLayer);
+            opts.log.accept("junk: " + junk.blocks + " blocks in " + junk.methods
+                    + " methods \u00B7 " + junkLayer.label()
+                    + (junk.skipped > 0 ? " \u00B7 skipped " + junk.skipped
+                    + " pre-Java-5 classes" : ""));
         }
 
         if (opts.dryRun) {

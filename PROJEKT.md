@@ -48,6 +48,8 @@ instead of using ProGuard/R8.
 | D33 | Strings are decrypted by a **static call**, not `<clinit>` | 2026-12-03 | generated class, Base64 payload, no bootstrap; concatenation (`indy`) rewritten to a `StringBuilder` chain so literals are encrypted too |
 | D34 | UI is a **four-tab window** | 2026-12-03 | Main / Logs / Themes / Help on desktop and Android; colour and font pickers, help in EN/PL/RU |
 | D35 | 0.0.9 is **math encryption** with three strengths | 2026-12-04 | `MathLayer`: off, light (2 operands), strong (3, default), insane (4, nested); every int/long constant becomes an equivalent inlined arithmetic expression, float/double untouched, no helper class |
+| D36 | 0.1.0 is **junk code** with three strengths | 2026-12-04 | `JunkLayer`: off, light (1 block), strong (2, default), insane (4); straight-line, stack-balanced dead arithmetic at method entry — no branches, locals or allocations, so frames and behaviour stay valid |
+| D37 | Math and junk **skip class files older than version 49** | 2026-12-04 | `ldc` of an `int` is not guaranteed before Java 5; such classes are left untouched and counted as skipped in the log |
 
 ## Keep strategy (consequence of D17)
 
@@ -146,6 +148,7 @@ elitejar/
 - Release **v0.0.7** with `elitejar.jar` + `elitejar-0.0.7.apk` (app icon and logo).
 - Release **v0.0.8** with `elitejar.jar` + `elitejar-0.0.8.apk` (string encryption, tabs).
 - Release **v0.0.9** with `elitejar.jar` + `elitejar-0.0.9.apk` (math encryption).
+- Release **v0.1.0** with `elitejar.jar` + `elitejar-0.1.0.apk` (junk code, old-class guard).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -214,7 +217,18 @@ elitejar/
   loops, branches, try/catch frames, switches, array sizes, layer 2 with strings, and seed
   reproducibility. Desktop and Android have a "5 · Math encryption" card with the same four
   options and remember the choice.
-- Next: junk code (0.1.0), then Yarn (0.1.1).
+- Math encryption now **skips class files older than version 49** (`MathEncryptor.MIN_VERSION`):
+  before Java 5 an `ldc` of an `int` is not guaranteed, so such classes are left untouched and
+  reported as skipped instead of risking a `VerifyError`.
+- 0.1.0 implemented: **junk code** as stage 6. Every method gets straight-line dead arithmetic
+  at its start: light 1 block, strong 2 (default), insane 4. A block computes random int or long
+  values and pops them — no branches, no new locals, no allocations — so existing stack map
+  frames stay valid without `COMPUTE_FRAMES` and behaviour is unchanged; a JIT removes the dead
+  work. Junk also runs over generated string decryptors, which hides their key constants.
+  `JunkEncryptorTest` checks every strength (constructors, instance state, loops, try/catch,
+  switches, concatenation, long math), an exact pop count per block, `off` adding nothing,
+  old-class skipping and the full layer-2 + strings + math combination.
+- Next: Yarn (0.1.1).
 
 ## Log
 
@@ -252,3 +266,7 @@ elitejar/
 - 2026-12-04 — 0.0.9: math encryption (three strengths, inlined int/long expressions, no
   helper class), math card in both GUIs, help in three languages, docs updated, tag +
   release v0.0.9. Junk code moved to 0.1.0, Yarn to 0.1.1.
+- 2026-12-04 — 0.1.0: math encryption guarded against class files older than version 49
+  (skipped + reported, with tests for 48/49 and a full-pipeline load), junk code stage added
+  (three strengths, dead stack-balanced arithmetic, no frames involved), junk card in both
+  GUIs, trilingual help, docs, tag + release v0.1.0.

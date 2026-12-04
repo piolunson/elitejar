@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,7 +23,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -155,6 +158,50 @@ class MathEncryptorTest {
                 "the same seed must produce the same math expressions");
     }
 
+    @Test
+    void preJavaFiveClassFilesAreLeftAlone() throws Exception {
+        byte[] old = oldVersionClass(48);
+        String key = "com/example/math/Old.class";
+        Map<String, byte[]> classes = new LinkedHashMap<>();
+        classes.put(key, old);
+
+        ObfuscatorOptions options = new ObfuscatorOptions();
+        options.seed = 5L;
+        MathEncryptor.Stats skipped = MathEncryptor.run(classes, options, MathLayer.INSANE);
+
+        assertEquals(0, skipped.constants, "a pre-Java-5 class must not be rewritten");
+        assertEquals(1, skipped.skipped, "the skipped class must be reported");
+        assertArrayEquals(old, classes.get(key), "the old class bytes must stay untouched");
+
+        // Version 49 is the first one that may use ldc for int, so it must be rewritten.
+        Map<String, byte[]> boundary = new LinkedHashMap<>();
+        byte[] v49 = withVersion(old, 49);
+        boundary.put(key, v49);
+        MathEncryptor.Stats rewritten = MathEncryptor.run(boundary, options, MathLayer.INSANE);
+
+        assertEquals(0, rewritten.skipped, "version 49 is supported");
+        assertTrue(rewritten.constants > 0, "a version 49 class must be rewritten");
+        assertFalse(Arrays.equals(v49, boundary.get(key)),
+                "a version 49 class must change");
+    }
+
+    @Test
+    void oldClassStillLoadsThroughTheWholePipeline() throws Exception {
+        Path jar = oldVersionJar(48);
+        ObfuscatorOptions options = options(jar, "math-old");
+        options.layer = ClassLayer.OFF;
+        options.strings = StringLayer.OFF;
+        options.math = MathLayer.INSANE;
+        options.junk = JunkLayer.OFF;
+
+        ObfuscationResult result = Obfuscator.run(options);
+        try (URLClassLoader loader = loader(result)) {
+            assertEquals(77, invokeIn(loader, result, "com/example/math/Old", "value"));
+            assertEquals(1_234_567_890_123L,
+                    invokeIn(loader, result, "com/example/math/Old", "other"));
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private ObfuscatorOptions options(Path jar, String name) {
@@ -171,8 +218,13 @@ class MathEncryptorTest {
 
     private Object invoke(URLClassLoader loader, ObfuscationResult result, String method,
                           Object... arguments) throws Exception {
-        String mapped = result.mappings().get(NUMBERS);
-        assertNotNull(mapped, NUMBERS + " should be renamed");
+        return invokeIn(loader, result, NUMBERS, method, arguments);
+    }
+
+    private Object invokeIn(URLClassLoader loader, ObfuscationResult result, String original,
+                            String method, Object... arguments) throws Exception {
+        String mapped = result.mappings().get(original);
+        assertNotNull(mapped, original + " should be renamed");
         Class<?> type = Class.forName(mapped.replace('/', '.'), true, loader);
         Class<?>[] types = new Class<?>[arguments.length];
         for (int i = 0; i < arguments.length; i++) {
@@ -343,12 +395,71 @@ class MathEncryptorTest {
 
         try (StandardJavaFileManager fileManager =
                      compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-            List<String> options = List.of("-d", classesDir.toString(), "-proc:none",
-                    "--release", "21");
-            boolean ok = compiler.getTask(null, fileManager, null, options, null,
-                    fileManager.getJavaFileObjectsFromFiles(files)).call();
-            assertTrue(ok, "fixture compilation failed");
+            compile(compiler, fileManager, files, classesDir, "21");
         }
+    }
+
+    private void compile(JavaCompiler compiler, StandardJavaFileManager fileManager,
+                         List<File> files, Path classesDir, String release) throws IOException {
+        List<String> options = List.of("-d", classesDir.toString(), "-proc:none",
+                "--release", release);
+        boolean ok = compiler.getTask(null, fileManager, null, options, null,
+                fileManager.getJavaFileObjectsFromFiles(files)).call();
+        assertTrue(ok, "fixture compilation failed");
+    }
+
+    /** Compiles a Java 8 fixture and rewrites its major version to {@code major}. */
+    private byte[] oldVersionClass(int major) throws IOException {
+        Path classesDir = tmp.resolve("old-classes-" + System.nanoTime());
+        compileOld(classesDir);
+        Path file = classesDir.resolve("com/example/math/Old.class");
+        return withVersion(Files.readAllBytes(file), major);
+    }
+
+    private Path oldVersionJar(int major) throws IOException {
+        byte[] bytes = oldVersionClass(major);
+        Path jar = tmp.resolve("old-" + System.nanoTime() + ".jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new ZipEntry("com/example/math/Old.class"));
+            zip.write(bytes);
+            zip.closeEntry();
+        }
+        return jar;
+    }
+
+    private void compileOld(Path classesDir) throws IOException {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "tests require a JDK compiler");
+
+        Path srcDir = tmp.resolve("old-src-" + System.nanoTime());
+        Path file = srcDir.resolve("com/example/math/Old.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, """
+                package com.example.math;
+
+                public final class Old {
+                    public static int value() {
+                        return 77;
+                    }
+
+                    public static long other() {
+                        return 1234567890123L;
+                    }
+                }
+                """);
+        Files.createDirectories(classesDir);
+
+        try (StandardJavaFileManager fileManager =
+                     compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+            compile(compiler, fileManager, List.of(file.toFile()), classesDir, "8");
+        }
+    }
+
+    private static byte[] withVersion(byte[] bytes, int major) {
+        byte[] copy = bytes.clone();
+        copy[6] = (byte) (major >>> 8);
+        copy[7] = (byte) major;
+        return copy;
     }
 
     private Map<String, byte[]> readJar(Path jar) throws IOException {

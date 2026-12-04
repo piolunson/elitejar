@@ -58,6 +58,12 @@ public final class ObfuscatorOptions {
      */
     public MathLayer math = MathLayer.STRONG;
 
+    /**
+     * Stage 6: junk code strength. Straight-line dead arithmetic is inserted at the start of
+     * every method; {@link JunkLayer#OFF} leaves the methods alone.
+     */
+    public JunkLayer junk = JunkLayer.STRONG;
+
     /** Class file version of generated decryptors (52 = Java 8, runs everywhere). */
     public int classVersion = 52;
 
