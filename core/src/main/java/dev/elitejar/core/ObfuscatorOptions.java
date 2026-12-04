@@ -83,6 +83,13 @@ public final class ObfuscatorOptions {
      */
     public MemberLayer fields = MemberLayer.OFF;
 
+    /**
+     * Stage 9: enum constant encryption. {@link EnumLayer#SAFE} renames the constant fields of
+     * enums whose class is renamed, {@link EnumLayer#FULL} also does it for kept enum classes.
+     * The runtime names ({@code name()}, {@code valueOf()}) never change.
+     */
+    public EnumLayer enums = EnumLayer.OFF;
+
     /** Globs of members that keep their names, written as {@code fully.qualified.Owner#name}. */
     public final List<String> keepMemberPatterns = new ArrayList<>();
 

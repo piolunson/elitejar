@@ -56,6 +56,8 @@ instead of using ProGuard/R8.
 | D42 | Members of classes with **external supertypes** keep non-private names | 2026-12-04 | their declarations cannot be seen; `full` still renames private members there |
 | D43 | `--keep-members owner#name` | 2026-12-04 | escape hatch for reflection, serialization and public API; metadata and access widener members are kept automatically |
 | D38 | Math encryption gets an optional **PIN mode** | 2026-12-04 | `--math-pin <code>` / PIN card in both GUIs; operands come from `mega(a, b, c)` (a = digits of the number, b = class file length, c = class files in the project) mixed with the code; empty = old seed-only behaviour, same code + jar = same output |
+| D44 | 0.3.0 is **enum constant encryption** (stage 9) | 2026-12-04 | `EnumLayer`: off (default), safe (constants of renamed enums only), full (kept enums too); constant fields get opaque names and every jar reference is remapped |
+| D45 | The enum stage **never changes runtime names** | 2026-12-04 | the name strings and generated `values()`/`valueOf()` stay untouched, so `name()`, `ordinal()`, serialization and configs keep working; reflection on a constant field uses `--keep-members` |
 
 ## Keep strategy (consequence of D17)
 
@@ -255,6 +257,16 @@ elitejar/
   descriptor, so a rename cannot create an override or hide a member. `mapping.txt` now lists
   `method name+descriptor -> new` and `field name descriptor -> new` under each class. 10 new
   tests (38 total). Next: Yarn (0.2.1).
+- 0.3.0 implemented: **enum constant encryption (stage 9)**. `EnumLayer` adds off/safe/full; safe
+  renames the `ACC_ENUM` fields of enums whose class is renamed, full also covers a kept enum
+  class. The new names come from the run seed and never collide with an existing field name of
+  that enum; every `getstatic`/`putstatic` reference, `values()` construction and switch map in
+  the jar is remapped through the existing field remapper. Mixin and Kotlin enums, protected
+  packages, access widener fields, risky annotations and `--keep-members owner#name` are
+  respected. `name()`, `valueOf()`, `ordinal()` and serialization are deliberately untouched,
+  so behaviour is preserved; only reflection on a constant field name needs a keep. Mapping
+  lines use the normal `field NAME Lowner; -> new` format. 5 new tests (43 total), CLI `--enums`,
+  stage 9 cards in the desktop GUI and Android app, trilingual help, docs. Next: Yarn (0.3.1).
 
 ## Log
 
@@ -303,3 +315,7 @@ elitejar/
 - 2026-12-04 — 0.2.0: method renaming (stage 7) and field renaming (stage 8), off/safe/full in
   CLI, desktop GUI and Android, member lines in mapping.txt, `--keep-members`, trilingual help,
   10 new tests (38 total), tag + release v0.2.0. Yarn moved to 0.2.1.
+- 2026-12-04 — 0.3.0: enum constant encryption (stage 9), off/safe/full, opaque constant
+  fields with all references remapped, runtime `name()`/`valueOf()`/`ordinal()` preserved,
+  `--enums` in CLI, stage 9 cards on desktop and Android, 5 new tests (43 total), trilingual
+  help, tag + release v0.3.0. Yarn moved to 0.3.1.

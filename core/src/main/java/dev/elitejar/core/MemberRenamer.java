@@ -8,6 +8,7 @@ import org.objectweb.asm.Opcodes;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,7 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Stages 7 and 8: method and field renaming.
+ * Stages 7, 8 and 9: method renaming, field renaming and enum constant encryption.
  *
  * <p>The pass never guesses about code it cannot see. A method is renamed only when
  * <ul>
@@ -64,14 +65,15 @@ final class MemberRenamer {
 
     /** The finished rename tables plus the data needed to resolve inherited references. */
     record Result(MemberIndex index, Map<MemberRef, String> methods,
-                  Map<MemberRef, String> fields, int blockedGroups) {
+                  Map<MemberRef, String> fields, int blockedGroups,
+                  int enums, int enumConstants) {
 
         static Result empty(MemberIndex index) {
-            return new Result(index, Map.of(), Map.of(), 0);
+            return new Result(index, Map.of(), Map.of(), 0, 0, 0);
         }
 
         boolean isEmpty() {
-            return methods.isEmpty() && fields.isEmpty();
+            return methods.isEmpty() && fields.isEmpty() && enumConstants == 0;
         }
 
         /** Maps a method reference, following inherited declarations when the owner is a subclass. */
@@ -121,20 +123,33 @@ final class MemberRenamer {
     }
 
     static Result run(Map<String, byte[]> entries, Set<String> keptClasses,
-                      ObfuscatorOptions opts, MemberLayer methods, MemberLayer fields) {
+                      ObfuscatorOptions opts, MemberLayer methods, MemberLayer fields,
+                      EnumLayer enums) {
         MemberIndex index = MemberIndex.scan(entries);
-        if (methods == MemberLayer.OFF && fields == MemberLayer.OFF) {
+        if (methods == MemberLayer.OFF && fields == MemberLayer.OFF && enums == EnumLayer.OFF) {
             return Result.empty(index);
         }
         Keeps keeps = scanKeeps(entries);
         Renames methodRenames = methods == MemberLayer.OFF
                 ? new Renames(Map.of(), 0)
                 : renameMethods(index, keptClasses, keeps, opts, methods);
-        Renames fieldRenames = fields == MemberLayer.OFF
-                ? new Renames(Map.of(), 0)
-                : renameFields(index, keptClasses, keeps, opts, fields);
-        return new Result(index, methodRenames.names(), fieldRenames.names(),
-                methodRenames.blocked() + fieldRenames.blocked());
+        Map<MemberRef, String> fieldNames = new LinkedHashMap<>();
+        int blocked = methodRenames.blocked();
+        if (fields != MemberLayer.OFF) {
+            Renames fieldRenames = renameFields(index, keptClasses, keeps, opts, fields);
+            fieldNames.putAll(fieldRenames.names());
+            blocked += fieldRenames.blocked();
+        }
+        int enumCount = 0;
+        int enumConstants = 0;
+        if (enums != EnumLayer.OFF) {
+            EnumRenames enumRenames = renameEnumConstants(index, keptClasses, keeps, opts, enums);
+            fieldNames.putAll(enumRenames.names());
+            enumCount = enumRenames.enums();
+            enumConstants = enumRenames.constants();
+        }
+        return new Result(index, methodRenames.names(), fieldNames, blocked,
+                enumCount, enumConstants);
     }
 
     // --------------------------------------------------------------- methods
@@ -304,6 +319,77 @@ final class MemberRenamer {
         return !keptClasses.contains(owner.name());
     }
 
+    // ---------------------------------------------------------------- enums
+
+    /**
+     * Renames the {@code ACC_ENUM} fields of every eligible enum and lets the class remapper
+     * rewrite all references in the jar. The name strings and the generated {@code values()} and
+     * {@code valueOf()} methods are not touched, so the runtime API stays compatible.
+     */
+    private static EnumRenames renameEnumConstants(MemberIndex index, Set<String> keptClasses,
+                                                   Keeps keeps, ObfuscatorOptions opts,
+                                                   EnumLayer layer) {
+        List<MemberIndex.ClassModel> models = new ArrayList<>(index.classes().values());
+        models.sort(Comparator.comparing(MemberIndex.ClassModel::name));
+        Map<MemberRef, String> names = new LinkedHashMap<>();
+        NameGenerator generator = new NameGenerator(opts.seed ^ 0x454E554DL);
+        int enumCount = 0;
+        int constantCount = 0;
+
+        for (MemberIndex.ClassModel model : models) {
+            if ((model.access() & Opcodes.ACC_ENUM) == 0) {
+                continue;
+            }
+            if (!eligibleEnumClass(model, opts)) {
+                continue;
+            }
+            if (layer == EnumLayer.SAFE && keptClasses.contains(model.name())) {
+                continue;
+            }
+            List<MemberIndex.FieldModel> constants = new ArrayList<>();
+            Set<String> taken = new HashSet<>();
+            for (MemberIndex.FieldModel field : model.fields()) {
+                taken.add(field.name());
+                if ((field.access() & Opcodes.ACC_ENUM) != 0) {
+                    constants.add(field);
+                }
+            }
+            int renamed = 0;
+            for (MemberIndex.FieldModel field : constants) {
+                MemberRef ref = new MemberRef(model.name(), field.name(), field.descriptor());
+                if (keeps.fields().contains(ref)
+                        || risky(field.annotations())
+                        || GlobMatcher.matchesAny(opts.keepMemberPatterns,
+                        ClassNames.dotted(model.name()) + "#" + field.name())) {
+                    continue;
+                }
+                String name;
+                do {
+                    name = generator.next();
+                } while (NameGenerator.isReserved(name) || !taken.add(name));
+                names.put(ref, name);
+                renamed++;
+            }
+            if (renamed > 0) {
+                enumCount++;
+                constantCount += renamed;
+            }
+        }
+        return new EnumRenames(names, enumCount, constantCount);
+    }
+
+    /** Enums whose constants can be touched at all. */
+    private static boolean eligibleEnumClass(MemberIndex.ClassModel model, ObfuscatorOptions opts) {
+        int access = model.access();
+        if ((access & (Opcodes.ACC_INTERFACE | Opcodes.ACC_ANNOTATION)) != 0) {
+            return false;
+        }
+        if (model.hasAnnotation(MIXIN) || model.hasAnnotation(KOTLIN)) {
+            return false;
+        }
+        return !Obfuscator.isProtected(model.name(), opts.protectedPrefixes);
+    }
+
     // --------------------------------------------------------------- helpers
 
     /** Classes whose members can be touched at all. */
@@ -438,6 +524,9 @@ final class MemberRenamer {
     }
 
     private record Renames(Map<MemberRef, String> names, int blocked) {
+    }
+
+    private record EnumRenames(Map<MemberRef, String> names, int enums, int constants) {
     }
 
     /** Union-find over override groups (same name and descriptor across the jar's hierarchy). */

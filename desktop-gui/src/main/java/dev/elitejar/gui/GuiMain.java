@@ -1,6 +1,7 @@
 package dev.elitejar.gui;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.EnumLayer;
 import dev.elitejar.core.HelpText;
 import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
@@ -172,6 +173,12 @@ public final class GuiMain {
                 "<html><b>Safe</b> - private fields only</html>");
         private final JRadioButton fieldFull = new JRadioButton(
                 "<html><b>Full</b> - every field of a renamed class</html>");
+        private final JRadioButton enumOff = new JRadioButton(
+                "<html><b>Off</b> - enum constant names stay readable</html>", true);
+        private final JRadioButton enumSafe = new JRadioButton(
+                "<html><b>Safe</b> - constants of renamed enums only</html>");
+        private final JRadioButton enumFull = new JRadioButton(
+                "<html><b>Full</b> - constants of every enum in the jar</html>");
         private final JTextArea keepMembersArea = new JTextArea(2, 40);
         private final JComboBox<KeyMode> keyModeBox = new JComboBox<>(KeyMode.values());
         private final JSpinner groupSpinner =
@@ -207,7 +214,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.2.0");
+            super("\u03B5lit\u03B5j\u03B1r 0.3.0");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -277,7 +284,7 @@ public final class GuiMain {
             addLeft(body, brand, 0);
 
             JLabel tagline = new JLabel("Class + member + string + math + junk obfuscator for Fabric "
-                    + "mods \u00B7 0.2.0");
+                    + "mods \u00B7 0.3.0");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -289,6 +296,7 @@ public final class GuiMain {
             addLeft(body, junkPanel(), 10);
             addLeft(body, methodPanel(), 10);
             addLeft(body, fieldPanel(), 10);
+            addLeft(body, enumPanel(), 10);
             addLeft(body, outputRow(), 12);
             addLeft(body, advancedSection(), 8);
             addLeft(body, resultPanel(), 8);
@@ -682,6 +690,27 @@ public final class GuiMain {
             }
             JLabel hint = new JLabel("enum constants, serialVersionUID and access widener fields "
                     + "keep their names");
+            hint.putClientProperty(MUTED, Boolean.TRUE);
+            hint.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+            panel.add(hint);
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 158));
+            return panel;
+        }
+
+        private JPanel enumPanel() {
+            JPanel panel = cardPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(0xE2E6EC)),
+                    BorderFactory.createTitledBorder(
+                            "Stage 9 \u00B7 enum constants")));
+            ButtonGroup group = new ButtonGroup();
+            for (JRadioButton radio : List.of(enumOff, enumSafe, enumFull)) {
+                group.add(radio);
+                panel.add(radio);
+            }
+            JLabel hint = new JLabel("constant fields get opaque names; name(), valueOf() and "
+                    + "ordinal() keep working");
             hint.putClientProperty(MUTED, Boolean.TRUE);
             hint.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
             panel.add(hint);
@@ -1091,6 +1120,7 @@ public final class GuiMain {
             options.junk = selectedJunk();
             options.methods = selectedMethods();
             options.fields = selectedFields();
+            options.enums = selectedEnums();
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
             options.log = this::log;
@@ -1119,7 +1149,8 @@ public final class GuiMain {
                     + (options.mathPin.isEmpty() ? "" : " + PIN")
                     + " \u00B7 junk: " + options.junk.label()
                     + " \u00B7 methods: " + options.methods.label()
-                    + " \u00B7 fields: " + options.fields.label() + " ---");
+                    + " \u00B7 fields: " + options.fields.label()
+                    + " \u00B7 enums: " + options.enums.label() + " ---");
 
             new SwingWorker<ObfuscationResult, Void>() {
                 @Override
@@ -1210,6 +1241,16 @@ public final class GuiMain {
                 return MemberLayer.FULL;
             }
             return MemberLayer.OFF;
+        }
+
+        private EnumLayer selectedEnums() {
+            if (enumSafe.isSelected()) {
+                return EnumLayer.SAFE;
+            }
+            if (enumFull.isSelected()) {
+                return EnumLayer.FULL;
+            }
+            return EnumLayer.OFF;
         }
 
         private void showResult(ObfuscationResult result) {
@@ -1376,6 +1417,12 @@ public final class GuiMain {
                 case 2 -> fieldFull.setSelected(true);
                 default -> fieldOff.setSelected(true);
             }
+            int enums = prefs.getInt("enums", EnumLayer.OFF.id());
+            switch (enums) {
+                case 1 -> enumSafe.setSelected(true);
+                case 2 -> enumFull.setSelected(true);
+                default -> enumOff.setSelected(true);
+            }
         }
 
         private void savePrefs() {
@@ -1393,6 +1440,7 @@ public final class GuiMain {
             prefs.putInt("junk", selectedJunk().id());
             prefs.putInt("methods", selectedMethods().id());
             prefs.putInt("fields", selectedFields().id());
+            prefs.putInt("enums", selectedEnums().id());
             prefs.putInt("theme.background", background.getRGB() & 0xFFFFFF);
             prefs.putInt("theme.surface", surface.getRGB() & 0xFFFFFF);
             prefs.putInt("theme.text", textColor.getRGB() & 0xFFFFFF);

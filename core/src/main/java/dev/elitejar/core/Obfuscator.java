@@ -143,14 +143,19 @@ public final class Obfuscator {
 
         MemberLayer methodLayer = opts.methods != null ? opts.methods : MemberLayer.OFF;
         MemberLayer fieldLayer = opts.fields != null ? opts.fields : MemberLayer.OFF;
+        EnumLayer enumLayer = opts.enums != null ? opts.enums : EnumLayer.OFF;
         MemberRenamer.Result members = MemberRenamer.run(entries, kept, opts,
-                methodLayer, fieldLayer);
+                methodLayer, fieldLayer, enumLayer);
         if (methodLayer != MemberLayer.OFF || fieldLayer != MemberLayer.OFF) {
             opts.log.accept("members: " + members.methods().size() + " methods, "
                     + members.fields().size() + " fields renamed \u00B7 methods: "
                     + methodLayer.label() + " \u00B7 fields: " + fieldLayer.label()
                     + (members.blockedGroups() > 0
                     ? " \u00B7 " + members.blockedGroups() + " override groups kept" : ""));
+        }
+        if (enumLayer != EnumLayer.OFF) {
+            opts.log.accept("enums: " + members.enumConstants() + " constants encrypted in "
+                    + members.enums() + " enum classes \u00B7 " + enumLayer.label());
         }
 
         Remapper remapper = new MapRemapper(mapping, members);

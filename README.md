@@ -2,7 +2,7 @@
 
 <img src="icon.png" alt="εlitεjαr icon" width="140">
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.2.0** — eight obfuscation
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.3.0** — nine obfuscation
 stages, a UI built around four tabs, and everything the loader needs left untouched.
 
 ## What it does
@@ -47,17 +47,22 @@ stages, a UI built around four tabs, and everything the loader needs left untouc
   every supertype is inside the jar, so an override group and all its call sites move together.
   Mixin, entrypoint, access widener, `Object`, serialization and enum methods keep their names,
 - **field renaming** (`--fields off|safe|full`, default `off`): `safe` renames private fields,
-  `full` also renames the other fields of a class whose name changed. Enum constants,
-  `serialVersionUID` and access widener fields stay as they are,
-- `--keep-members owner#name` keeps one method or field by name when reflection or a public API
-  needs it,
+  `full` also renames the other fields of a class whose name changed. `serialVersionUID` and
+  access widener fields stay as they are; enum constants belong to stage 9,
+- **enum constant encryption** (`--enums off|safe|full`, default `off`): `safe` gives the
+  constant fields of a renamed enum opaque names, `full` also does it for an enum whose class
+  is kept. Every reference in the jar is rewritten together. The name strings, and with them
+  `name()`, `valueOf()`, `ordinal()`, `values()` and enum serialization, stay untouched, so
+  configs and protocols keep working; only reflection on a constant field needs `--keep-members`,
+- `--keep-members owner#name` keeps one method, field or enum constant by name when reflection
+  or a public API needs it,
 - **old class files stay safe**: stages 5 and 6 skip any class file older than version 49
   (Java 5), where `ldc` of an `int` is not guaranteed, instead of risking a `VerifyError`,
 - **keeps** the classes listed in `fabric.mod.json` (entrypoints), `*.mixins.json` and
   `*.accesswidener` — otherwise Fabric will not load the mod,
 - never touches `net.minecraft.*`, `net.fabricmc.*`, `java.*`, `org.spongepowered.*`, etc.,
 - writes a `mapping.txt` so production stack traces can be retraced,
-- leaves methods, fields, annotations and mod metadata unchanged.
+- leaves annotations and mod metadata unchanged.
 
 ## Build
 
@@ -79,6 +84,7 @@ java -jar elitejar.jar -file mod.jar --math insane --math-pin 4815162342
 java -jar elitejar.jar -file mod.jar --junk insane --strings off
 java -jar elitejar.jar -file mod.jar --methods full --fields full
 java -jar elitejar.jar -file mod.jar --methods safe --keep-members com.example.Mod#setup
+java -jar elitejar.jar -file mod.jar --enums full --fields full
 java -jar elitejar.jar -file mod.jar -o mod-out.jar -m mapping.txt --dry-run -v
 java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 ```
@@ -100,7 +106,8 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 | `--junk <off\|light\|strong\|insane>` | junk code strength (default `strong`) |
 | `--methods <off\|safe\|full>` | method renaming (default `off`): `safe` = private only, `full` = hierarchy-aware |
 | `--fields <off\|safe\|full>` | field renaming (default `off`): `safe` = private only, `full` = renamed classes |
-| `--keep-members <owner#name>` | keep a method or field name (repeatable) |
+| `--enums <off\|safe\|full>` | enum constant encryption (default `off`): `safe` = renamed enums only, `full` = every enum; `name()`/`valueOf()` stay valid |
+| `--keep-members <owner#name>` | keep a method, field or enum constant name (repeatable) |
 | `--seed <n>` | name and key seed (same seed = same output) |
 | `--dry-run` | print the plan, write nothing |
 | `-v`, `--verbose` | log every keep/rename decision |
@@ -112,8 +119,8 @@ Double-click `elitejar.jar` (or run it with no arguments) to open the window. Fo
 - **Main** — drop a mod jar anywhere on it (or click the drop zone): the window shows what it
   detected (loader, name, version, class/entrypoint/mixin counts) and where the output will go.
   Pick a class layer, a string strength, a key mode, the number of files per decryptor, a math
-  strength (with an optional PIN), a junk strength, and the method/field naming strength, then
-  press **Obfuscate**. Seed, autodetect, dry-run, the keep/rename globs and the member keeps sit
+  strength (with an optional PIN), a junk strength, and the method/field/enum naming strength,
+  then press **Obfuscate**. Seed, autodetect, dry-run, the keep/rename globs and the member keeps sit
   under **Advanced**. The Result card opens the output folder or copies the mapping path.
 - **Logs** — every decision with the full run log, copy and clear buttons and auto-scroll.
 - **Themes** — colour pickers for background, cards, text and accent, font family and size, plus
@@ -125,7 +132,7 @@ Double-click `elitejar.jar` (or run it with no arguments) to open the window. Fo
 `elitejar-<version>.apk` is the same obfuscator on a phone, with the same four tabs. Pick a jar
 with the system file browser, check the detected summary, choose a class layer, a string
 strength, a key mode, the files per decryptor, a math strength (with an optional PIN), a junk
-strength and the method/field naming strength, then press the **Obfuscate** button pinned to the bottom of the screen. The OUTPUT card shows the selected folder together with its real path
+strength and the method/field/enum naming strength, then press the **Obfuscate** button pinned to the bottom of the screen. The OUTPUT card shows the selected folder together with its real path
 (`Download/mods`); a taken name gets a numeric prefix (`2mod-obf.jar`, ...) and the mapping
 follows the final name. The Result card can share the jar or copy the mapping. Themes offers
 five palettes, accent swatches, four font families and a text size slider, and Help is the same
@@ -153,7 +160,10 @@ page in three languages. Everything is remembered between starts.
 - 0.2.0 — method renaming (stage 7) and field renaming (stage 8): off/safe/full, hierarchy-aware
   override groups, mixin/entrypoint/access widener/Object protection, member lines in
   `mapping.txt`, `--keep-members` ✅
-- 0.2.1 — Yarn support
+- 0.3.0 — enum constant encryption (stage 9): off/safe/full, opaque constant field names with
+  every jar reference remapped, `name()`/`valueOf()`/`ordinal()`/serialization untouched,
+  `mapping.txt` lines and `--keep-members` support ✅
+- 0.3.1 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

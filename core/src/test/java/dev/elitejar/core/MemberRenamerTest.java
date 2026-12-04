@@ -166,6 +166,96 @@ class MemberRenamerTest {
     }
 
     @Test
+    void enumStageRenamesConstantsAndKeepsRuntimeNames() throws Exception {
+        ObfuscatorOptions options = options();
+        options.enums = EnumLayer.FULL;
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        try (URLClassLoader loader = loader(result)) {
+            Class<?> kind = Class.forName(dotted(result, "com/example/mem/Items$Kind"),
+                    true, loader);
+            assertFalse(hasField(kind, "RED"), "enum constant fields are renamed");
+            assertFalse(hasField(kind, "BLUE"));
+            assertEquals(2, kind.getEnumConstants().length);
+            assertEquals("RED", ((Enum<?>) kind.getEnumConstants()[0]).name(),
+                    "name() must keep returning the original constant name");
+            assertEquals("RED", ((Enum<?>) kind.getMethod("valueOf", String.class)
+                    .invoke(null, "RED")).name(), "valueOf must keep working");
+
+            Class<?> entry = Class.forName("com.example.mem.Entry", true, loader);
+            assertEquals("2|items|note|RED", entry.getMethod("fields").invoke(null),
+                    "constant access and enum behaviour must survive the rename");
+        }
+
+        String mapping = Files.readString(result.mappingFile());
+        assertTrue(mapping.contains("  field RED Lcom/example/mem/Items$Kind; -> "),
+                "mapping.txt must record enum constant renames:\n" + mapping);
+    }
+
+    @Test
+    void enumSafeOnlyRenamesConstantsOfRenamedEnums() throws Exception {
+        ObfuscatorOptions options = options();
+        options.enums = EnumLayer.SAFE;
+        options.keepPatterns.add("com.example.mem.Items$Kind");
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        try (URLClassLoader loader = loader(result)) {
+            Class<?> kind = Class.forName("com.example.mem.Items$Kind", true, loader);
+            assertTrue(hasField(kind, "RED"), "safe skips constants of a kept enum class");
+            assertTrue(hasField(kind, "BLUE"));
+        }
+    }
+
+    @Test
+    void enumFullAlsoRenamesConstantsOfKeptEnums() throws Exception {
+        ObfuscatorOptions options = options();
+        options.enums = EnumLayer.FULL;
+        options.keepPatterns.add("com.example.mem.Items$Kind");
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        try (URLClassLoader loader = loader(result)) {
+            Class<?> kind = Class.forName("com.example.mem.Items$Kind", true, loader);
+            assertFalse(hasField(kind, "RED"), "full also renames a kept enum's constants");
+            assertFalse(hasField(kind, "BLUE"));
+            assertEquals("RED", ((Enum<?>) kind.getEnumConstants()[0]).name());
+        }
+    }
+
+    @Test
+    void keepMembersProtectsOneEnumConstant() throws Exception {
+        ObfuscatorOptions options = options();
+        options.enums = EnumLayer.FULL;
+        options.keepMemberPatterns.add("com.example.mem.Items$Kind#RED");
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        try (URLClassLoader loader = loader(result)) {
+            Class<?> kind = Class.forName(dotted(result, "com/example/mem/Items$Kind"),
+                    true, loader);
+            assertTrue(hasField(kind, "RED"), "--keep-members wins over the enum stage");
+            assertFalse(hasField(kind, "BLUE"));
+        }
+    }
+
+    @Test
+    void enumOffLeavesConstantsReadable() throws Exception {
+        ObfuscatorOptions options = options();
+        options.enums = EnumLayer.OFF;
+
+        ObfuscationResult result = Obfuscator.run(options);
+
+        try (URLClassLoader loader = loader(result)) {
+            Class<?> kind = Class.forName(dotted(result, "com/example/mem/Items$Kind"),
+                    true, loader);
+            assertTrue(hasField(kind, "RED"));
+            assertTrue(hasField(kind, "BLUE"));
+        }
+    }
+
+    @Test
     void keepMembersGlobProtectsOneName() throws Exception {
         ObfuscatorOptions options = options();
         options.methods = MemberLayer.FULL;
@@ -185,16 +275,19 @@ class MemberRenamerTest {
         ObfuscatorOptions first = options();
         first.methods = MemberLayer.FULL;
         first.fields = MemberLayer.FULL;
+        first.enums = EnumLayer.FULL;
         first.output = tmp.resolve("member-a.jar");
 
         ObfuscatorOptions again = options();
         again.methods = MemberLayer.FULL;
         again.fields = MemberLayer.FULL;
+        again.enums = EnumLayer.FULL;
         again.output = tmp.resolve("member-b.jar");
 
         ObfuscatorOptions other = options();
         other.methods = MemberLayer.FULL;
         other.fields = MemberLayer.FULL;
+        other.enums = EnumLayer.FULL;
         other.seed = 99;
         other.output = tmp.resolve("member-c.jar");
 

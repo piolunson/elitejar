@@ -1,6 +1,7 @@
 package dev.elitejar.cli;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.EnumLayer;
 import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.MathLayer;
@@ -20,9 +21,9 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.2.0",
-        description = "JAR obfuscator (class, method and field renaming, string/math encryption, "
-                + "junk code) for Fabric mods.",
+        version = "elitejar 0.3.0",
+        description = "JAR obfuscator (class, method, field and enum constant renaming, "
+                + "string/math encryption, junk code) for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
@@ -102,6 +103,12 @@ public final class ObfuscateCommand implements Callable<Integer> {
                     + "full = every field of a renamed class, off = unchanged.")
     private String fields = "off";
 
+    @Option(names = "--enums", paramLabel = "<off|safe|full>", defaultValue = "off",
+            description = "Enum constant encryption (stage 9): safe = constants of renamed "
+                    + "enums only, full = constants of every enum in the jar, off = unchanged. "
+                    + "name(), valueOf() and ordinal() keep working.")
+    private String enums = "off";
+
     @Option(names = "--keep-members", paramLabel = "<owner#name>",
             description = "Keep a method or field name, e.g. com.example.Mod#setup (repeatable).")
     private List<String> keepMembers = new ArrayList<>();
@@ -127,6 +134,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         JunkLayer junkLayer;
         MemberLayer methodLayer;
         MemberLayer fieldLayer;
+        EnumLayer enumLayer;
         try {
             classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
             stringLayer = StringLayer.fromId(strings);
@@ -135,6 +143,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
             junkLayer = JunkLayer.fromId(junk);
             methodLayer = MemberLayer.fromId(methods);
             fieldLayer = MemberLayer.fromId(fields);
+            enumLayer = EnumLayer.fromId(enums);
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             return 2;
@@ -160,6 +169,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.junk = junkLayer;
         options.methods = methodLayer;
         options.fields = fieldLayer;
+        options.enums = enumLayer;
         options.keepMemberPatterns.addAll(keepMembers);
         options.seed = seed;
         options.dryRun = dryRun;

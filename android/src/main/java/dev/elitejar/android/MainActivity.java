@@ -53,6 +53,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.elitejar.core.ClassLayer;
+import dev.elitejar.core.EnumLayer;
 import dev.elitejar.core.FileNames;
 import dev.elitejar.core.HelpText;
 import dev.elitejar.core.JunkLayer;
@@ -149,6 +150,7 @@ public final class MainActivity extends Activity {
     private final List<RadioButton> junkRadios = new ArrayList<>();
     private final List<RadioButton> methodRadios = new ArrayList<>();
     private final List<RadioButton> fieldRadios = new ArrayList<>();
+    private final List<RadioButton> enumRadios = new ArrayList<>();
     private final List<RadioButton> paletteRadios = new ArrayList<>();
     private final List<RadioButton> fontRadios = new ArrayList<>();
     private final List<RadioButton> helpRadios = new ArrayList<>();
@@ -544,10 +546,25 @@ public final class MainActivity extends Activity {
         fieldRadios.add(radio(fieldNames, "Full - every field of a renamed class"));
         fieldRadios.get(0).setChecked(true);
         card.addView(fieldNames, spaced(dp(2)));
-        TextView fieldHint = text("Enum constants, serialVersionUID and access widener fields "
-                + "keep their names.", 11f, mutedColor);
+        TextView fieldHint = text("serialVersionUID and access widener fields keep their "
+                + "names; use the enum stage for constants.", 11f, mutedColor);
         fieldHint.setPadding(0, dp(4), 0, 0);
         card.addView(fieldHint);
+
+        card.addView(section("9 \u00B7 ENUM CONSTANTS"), spaced(dp(16)));
+
+        RadioGroup enumConstants = new RadioGroup(this);
+        enumConstants.setOrientation(RadioGroup.VERTICAL);
+        enumRadios.clear();
+        enumRadios.add(radio(enumConstants, "Off - enum constant names stay readable"));
+        enumRadios.add(radio(enumConstants, "Safe - constants of renamed enums only"));
+        enumRadios.add(radio(enumConstants, "Full - constants of every enum in the jar"));
+        enumRadios.get(0).setChecked(true);
+        card.addView(enumConstants, spaced(dp(2)));
+        TextView enumHint = text("Constant fields get opaque names; name(), valueOf() and "
+                + "ordinal() keep working.", 11f, mutedColor);
+        enumHint.setPadding(0, dp(4), 0, 0);
+        card.addView(enumHint);
 
         advancedToggle = text("\u25B8 Advanced options", 13f, accent);
         advancedToggle.setPadding(0, dp(16), 0, dp(4));
@@ -867,6 +884,7 @@ public final class MainActivity extends Activity {
         state.junk = selectedJunkIndex();
         state.methods = selectedMethodsIndex();
         state.fields = selectedFieldsIndex();
+        state.enums = selectedEnumsIndex();
         state.keepMembers = keepMembers == null ? "" : keepMembers.getText().toString();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
@@ -906,6 +924,9 @@ public final class MainActivity extends Activity {
         }
         if (state.fields >= 0 && state.fields < fieldRadios.size()) {
             fieldRadios.get(state.fields).setChecked(true);
+        }
+        if (state.enums >= 0 && state.enums < enumRadios.size()) {
+            enumRadios.get(state.enums).setChecked(true);
         }
         if (keepMembers != null) {
             keepMembers.setText(state.keepMembers);
@@ -947,6 +968,7 @@ public final class MainActivity extends Activity {
         int junk;
         int methods;
         int fields;
+        int enums;
         String keepMembers;
         String status;
         String log;
@@ -993,6 +1015,10 @@ public final class MainActivity extends Activity {
         if (fields >= 0 && fields < fieldRadios.size()) {
             fieldRadios.get(fields).setChecked(true);
         }
+        int enums = prefs.getInt("enums", EnumLayer.OFF.id());
+        if (enums >= 0 && enums < enumRadios.size()) {
+            enumRadios.get(enums).setChecked(true);
+        }
 
         String tree = prefs.getString("outputTree", null);
         if (tree != null) {
@@ -1030,6 +1056,7 @@ public final class MainActivity extends Activity {
                 .putInt("junk", selectedJunkIndex())
                 .putInt("methods", selectedMethodsIndex())
                 .putInt("fields", selectedFieldsIndex())
+                .putInt("enums", selectedEnumsIndex())
                 .apply();
     }
 
@@ -1259,6 +1286,7 @@ public final class MainActivity extends Activity {
         options.junk = selectedJunk();
         options.methods = selectedMethods();
         options.fields = selectedFields();
+        options.enums = selectedEnums();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -1763,6 +1791,18 @@ public final class MainActivity extends Activity {
 
     private int selectedFieldsIndex() {
         return selectedIndex(fieldRadios, 0);
+    }
+
+    private EnumLayer selectedEnums() {
+        return switch (selectedEnumsIndex()) {
+            case 1 -> EnumLayer.SAFE;
+            case 2 -> EnumLayer.FULL;
+            default -> EnumLayer.OFF;
+        };
+    }
+
+    private int selectedEnumsIndex() {
+        return selectedIndex(enumRadios, 0);
     }
 
     private KeyMode selectedKeyMode() {
