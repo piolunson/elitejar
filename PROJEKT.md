@@ -1,7 +1,7 @@
 # εlitεjαr (elitejar) — project notes
 
 Memory file. Update on every decision.
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Goal
 
@@ -47,6 +47,7 @@ instead of using ProGuard/R8.
 | D32 | Decryptors are **shared and copied** | 2026-12-03 | `--string-group n` files per decryptor; every group gets its own copy in its own hashed package under its own 64-hex name |
 | D33 | Strings are decrypted by a **static call**, not `<clinit>` | 2026-12-03 | generated class, Base64 payload, no bootstrap; concatenation (`indy`) rewritten to a `StringBuilder` chain so literals are encrypted too |
 | D34 | UI is a **four-tab window** | 2026-12-03 | Main / Logs / Themes / Help on desktop and Android; colour and font pickers, help in EN/PL/RU |
+| D35 | 0.0.9 is **math encryption** with three strengths | 2026-12-04 | `MathLayer`: off, light (2 operands), strong (3, default), insane (4, nested); every int/long constant becomes an equivalent inlined arithmetic expression, float/double untouched, no helper class |
 
 ## Keep strategy (consequence of D17)
 
@@ -144,6 +145,7 @@ elitejar/
 - Release **v0.0.6** with `elitejar.jar` + `elitejar-0.0.6.apk` (Android output polish).
 - Release **v0.0.7** with `elitejar.jar` + `elitejar-0.0.7.apk` (app icon and logo).
 - Release **v0.0.8** with `elitejar.jar` + `elitejar-0.0.8.apk` (string encryption, tabs).
+- Release **v0.0.9** with `elitejar.jar` + `elitejar-0.0.9.apk` (math encryption).
 - Rule: **every update gets a new tag and release** with both assets.
 - Push procedure: clone into `/tmp` (sha256), copy the workspace tree into it,
   commit, push with `http.extraheader` built from `$GITHUB_TOKEN`.
@@ -201,7 +203,18 @@ elitejar/
   which verified fine when the result was returned directly but failed with `VerifyError` when
   the concatenation was a call argument. Fixed by letting `append` consume and return the
   builder; the fixture now includes a `println("log-" + who)` case.
-- Next: junk code (0.0.9), then Yarn (0.1.0).
+- 0.0.9 implemented: **math encryption** as stage 5. Every int and long constant pushed in a
+  method body is replaced with an equivalent arithmetic expression: light `(a ^ b)`, strong
+  `(a * b) + c`, insane `((a * b) + c) ^ d`, with random operands from the run seed. The
+  expression is inlined where the constant was, so there is no helper class to delete, and
+  32/64-bit wraparound keeps the value identical. `float`/`double` constants, annotation
+  values, constant fields, switch keys and `iinc` increments are left alone. The pass runs
+  after string encryption, so it also rewrites the constants inside generated decryptors.
+  `MathEncryptorTest` covers every strength with small/negative/min/max ints and longs,
+  loops, branches, try/catch frames, switches, array sizes, layer 2 with strings, and seed
+  reproducibility. Desktop and Android have a "5 · Math encryption" card with the same four
+  options and remember the choice.
+- Next: junk code (0.1.0), then Yarn (0.1.1).
 
 ## Log
 
@@ -236,3 +249,6 @@ elitejar/
 - 2026-12-03 — 0.0.8: string encryption (layers, key modes, shared decryptors, indy concat),
   four-tab UI with themes and trilingual help on desktop and Android, docs updated, tag +
   release v0.0.8. Next: junk code (0.0.9).
+- 2026-12-04 — 0.0.9: math encryption (three strengths, inlined int/long expressions, no
+  helper class), math card in both GUIs, help in three languages, docs updated, tag +
+  release v0.0.9. Junk code moved to 0.1.0, Yarn to 0.1.1.

@@ -2,7 +2,7 @@
 
 <img src="icon.png" alt="εlitεjαr icon" width="140">
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.8** — four obfuscation
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.0.9** — five obfuscation
 stages, a UI built around four tabs, and everything the loader needs left untouched.
 
 ## What it does
@@ -28,6 +28,12 @@ stages, a UI built around four tabs, and everything the loader needs left untouc
 - **shared decryptors** (`--string-group <n>`, default 8): every N class files share one
   decryptor, and each group gets its own copy of it in a different hashed package under a
   different hashed name — deleting one class does not remove the protection,
+- **math encryption** (`--math light|strong|insane`, default `strong`): every `int` and `long`
+  constant in a method body is replaced with an equivalent arithmetic expression built from
+  random operands — light `(a ^ b)`, strong `(a * b) + c`, insane `((a * b) + c) ^ d`. The
+  value never changes (32/64-bit wrapping matches the original), and no helper class is
+  needed because the expression is inlined where the constant was. `float` and `double` stay
+  as they are, since rebuilding them from arithmetic could change rounding,
 - **keeps** the classes listed in `fabric.mod.json` (entrypoints), `*.mixins.json` and
   `*.accesswidener` — otherwise Fabric will not load the mod,
 - never touches `net.minecraft.*`, `net.fabricmc.*`, `java.*`, `org.spongepowered.*`, etc.,
@@ -49,6 +55,7 @@ Output: `cli/build/libs/elitejar.jar`. You can also use `./gradlew build`.
 ```bash
 java -jar elitejar.jar -file mod.jar
 java -jar elitejar.jar -file mod.jar --strings insane --string-key name --string-group 4
+java -jar elitejar.jar -file mod.jar --math insane --layer 2
 java -jar elitejar.jar -file mod.jar -o mod-out.jar -m mapping.txt --dry-run -v
 java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 ```
@@ -65,6 +72,7 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 | `--strings <off\|light\|strong\|insane>` | string encryption strength (default `strong`) |
 | `--string-key <seed\|separate\|category\|name>` | decryptor key mode (default `separate`) |
 | `--string-group <n>` | class files per decryptor (default 8) |
+| `--math <off\|light\|strong\|insane>` | math encryption strength (default `strong`) |
 | `--seed <n>` | name and key seed (same seed = same output) |
 | `--dry-run` | print the plan, write nothing |
 | `-v`, `--verbose` | log every keep/rename decision |
@@ -75,8 +83,8 @@ Double-click `elitejar.jar` (or run it with no arguments) to open the window. Fo
 
 - **Main** — drop a mod jar anywhere on it (or click the drop zone): the window shows what it
   detected (loader, name, version, class/entrypoint/mixin counts) and where the output will go.
-  Pick a class layer, a string strength, a key mode and the number of files per decryptor, then
-  press **Obfuscate**. Seed, autodetect, dry-run and the keep/rename globs sit under
+  Pick a class layer, a string strength, a key mode, the number of files per decryptor and a
+  math strength, then press **Obfuscate**. Seed, autodetect, dry-run and the keep/rename globs sit under
   **Advanced**. The Result card opens the output folder or copies the mapping path.
 - **Logs** — every decision with the full run log, copy and clear buttons and auto-scroll.
 - **Themes** — colour pickers for background, cards, text and accent, font family and size, plus
@@ -87,8 +95,8 @@ Double-click `elitejar.jar` (or run it with no arguments) to open the window. Fo
 
 `elitejar-<version>.apk` is the same obfuscator on a phone, with the same four tabs. Pick a jar
 with the system file browser, check the detected summary, choose a class layer, a string
-strength, a key mode and the files per decryptor, then press the **Obfuscate** button pinned to
-the bottom of the screen. The OUTPUT card shows the selected folder together with its real path
+strength, a key mode, the files per decryptor and a math strength, then press the **Obfuscate**
+button pinned to the bottom of the screen. The OUTPUT card shows the selected folder together with its real path
 (`Download/mods`); a taken name gets a numeric prefix (`2mod-obf.jar`, ...) and the mapping
 follows the final name. The Result card can share the jar or copy the mapping. Themes offers
 five palettes, accent swatches, four font families and a text size slider, and Help is the same
@@ -108,8 +116,9 @@ page in three languages. Everything is remembered between starts.
 - 0.0.7 — app icon and logo (big ε with .jar) ✅
 - 0.0.8 — string encryption (three strengths, four key modes, shared decryptors) and the
   Main/Logs/Themes/Help tabs with theme and font pickers and a trilingual help page ✅
-- 0.0.9 — junk code
-- 0.1.0 — Yarn support
+- 0.0.9 — math encryption (three strengths, int and long constants as arithmetic expressions) ✅
+- 0.1.0 — junk code
+- 0.1.1 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

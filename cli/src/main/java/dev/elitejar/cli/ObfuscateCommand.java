@@ -2,6 +2,7 @@ package dev.elitejar.cli;
 
 import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.KeyMode;
+import dev.elitejar.core.MathLayer;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
@@ -17,8 +18,8 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.0.8",
-        description = "JAR obfuscator (class renaming + string encryption) for Fabric mods.",
+        version = "elitejar 0.0.9",
+        description = "JAR obfuscator (class renaming + string and math encryption) for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
@@ -72,6 +73,11 @@ public final class ObfuscateCommand implements Callable<Integer> {
             description = "How many class files share one decryptor (default 8).")
     private int stringGroup = 8;
 
+    @Option(names = "--math", paramLabel = "<off|light|strong|insane>", defaultValue = "strong",
+            description = "Math encryption strength (stage 5): int/long constants become an "
+                    + "equivalent arithmetic expression; off leaves the numbers readable.")
+    private String math = "strong";
+
     @Option(names = "--seed", paramLabel = "<n>",
             description = "Name generator and key seed (default 0).")
     private long seed;
@@ -89,10 +95,12 @@ public final class ObfuscateCommand implements Callable<Integer> {
         ClassLayer classLayer;
         StringLayer stringLayer;
         KeyMode keyMode;
+        MathLayer mathLayer;
         try {
             classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
             stringLayer = StringLayer.fromId(strings);
             keyMode = KeyMode.fromId(stringKey);
+            mathLayer = MathLayer.fromId(math);
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             return 2;
@@ -113,6 +121,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.strings = stringLayer;
         options.stringKey = keyMode;
         options.stringGroupSize = stringGroup;
+        options.math = mathLayer;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

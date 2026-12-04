@@ -76,6 +76,7 @@ public final class Obfuscator {
 
         ClassLayer layer = opts.layer != null ? opts.layer : ClassLayer.LAYER_1;
         StringLayer stringLayer = opts.strings != null ? opts.strings : StringLayer.OFF;
+        MathLayer mathLayer = opts.math != null ? opts.math : MathLayer.STRONG;
         KeyMode keyMode = opts.stringKey != null ? opts.stringKey : KeyMode.SEPARATE;
         Set<String> used = new HashSet<>(kept);
         Set<String> contentNames = new HashSet<>();
@@ -166,6 +167,12 @@ public final class Obfuscator {
             opts.log.accept("strings: " + strings.encryptedStrings + " encrypted in "
                     + strings.groups + " groups, " + strings.decryptors + " decryptors \u00B7 "
                     + stringLayer.label() + " \u00B7 key mode: " + keyMode.label());
+        }
+
+        if (mathLayer != MathLayer.OFF) {
+            MathEncryptor.Stats math = MathEncryptor.run(rewritten, opts, mathLayer);
+            opts.log.accept("math: " + math.constants + " numeric constants rewritten in "
+                    + math.classes + " classes \u00B7 " + mathLayer.label());
         }
 
         if (opts.dryRun) {

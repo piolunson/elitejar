@@ -56,6 +56,7 @@ import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.FileNames;
 import dev.elitejar.core.HelpText;
 import dev.elitejar.core.KeyMode;
+import dev.elitejar.core.MathLayer;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
@@ -139,6 +140,7 @@ public final class MainActivity extends Activity {
     private final List<RadioButton> layerRadios = new ArrayList<>();
     private final List<RadioButton> stringRadios = new ArrayList<>();
     private final List<RadioButton> keyRadios = new ArrayList<>();
+    private final List<RadioButton> mathRadios = new ArrayList<>();
     private final List<RadioButton> paletteRadios = new ArrayList<>();
     private final List<RadioButton> fontRadios = new ArrayList<>();
     private final List<RadioButton> helpRadios = new ArrayList<>();
@@ -456,6 +458,23 @@ public final class MainActivity extends Activity {
         groupHint.setPadding(0, dp(4), 0, 0);
         card.addView(groupHint);
 
+        card.addView(section("5 \u00B7 MATH ENCRYPTION"), spaced(dp(16)));
+
+        RadioGroup math = new RadioGroup(this);
+        math.setOrientation(RadioGroup.VERTICAL);
+        mathRadios.clear();
+        mathRadios.add(radio(math, "Off - leave every number readable"));
+        mathRadios.add(radio(math, "Light - two-operand expressions, e.g. a ^ b"));
+        mathRadios.add(radio(math, "Strong - three-operand expressions, e.g. a * b + c"));
+        mathRadios.add(radio(math, "Insane - nested four-operand expressions"));
+        mathRadios.get(2).setChecked(true);
+        card.addView(math, spaced(dp(2)));
+
+        TextView mathHint = text("int and long constants become equivalent arithmetic; "
+                + "float and double stay as they are.", 11f, mutedColor);
+        mathHint.setPadding(0, dp(4), 0, 0);
+        card.addView(mathHint);
+
         advancedToggle = text("\u25B8 Advanced options", 13f, accent);
         advancedToggle.setPadding(0, dp(16), 0, dp(4));
         advancedToggle.setClickable(true);
@@ -763,6 +782,7 @@ public final class MainActivity extends Activity {
         state.layer = selectedLayerIndex();
         state.strings = selectedStringsIndex();
         state.key = selectedKeyIndex();
+        state.math = selectedMathIndex();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
         state.result = resultMessage == null ? "" : resultMessage.getText().toString();
@@ -790,6 +810,9 @@ public final class MainActivity extends Activity {
         if (state.key >= 0 && state.key < keyRadios.size()) {
             keyRadios.get(state.key).setChecked(true);
         }
+        if (state.math >= 0 && state.math < mathRadios.size()) {
+            mathRadios.get(state.math).setChecked(true);
+        }
         status.setText(state.status);
         log.setText(state.log);
         resultMessage.setText(state.result);
@@ -814,6 +837,7 @@ public final class MainActivity extends Activity {
         int layer;
         int strings;
         int key;
+        int math;
         String status;
         String log;
         String result;
@@ -839,6 +863,10 @@ public final class MainActivity extends Activity {
         int key = prefs.getInt("stringKey", KeyMode.SEPARATE.ordinal());
         if (key >= 0 && key < keyRadios.size()) {
             keyRadios.get(key).setChecked(true);
+        }
+        int math = prefs.getInt("math", MathLayer.STRONG.id());
+        if (math >= 0 && math < mathRadios.size()) {
+            mathRadios.get(math).setChecked(true);
         }
 
         String tree = prefs.getString("outputTree", null);
@@ -871,6 +899,7 @@ public final class MainActivity extends Activity {
                 .putInt("layer", selectedLayerIndex())
                 .putInt("strings", selectedStringsIndex())
                 .putInt("stringKey", selectedKeyIndex())
+                .putInt("math", selectedMathIndex())
                 .apply();
     }
 
@@ -1095,6 +1124,7 @@ public final class MainActivity extends Activity {
         options.strings = selectedStrings();
         options.stringKey = selectedKeyMode();
         options.stringGroupSize = groupSize();
+        options.math = selectedMath();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -1543,6 +1573,19 @@ public final class MainActivity extends Activity {
 
     private int selectedStringsIndex() {
         return selectedIndex(stringRadios, 2);
+    }
+
+    private MathLayer selectedMath() {
+        return switch (selectedMathIndex()) {
+            case 0 -> MathLayer.OFF;
+            case 1 -> MathLayer.LIGHT;
+            case 3 -> MathLayer.INSANE;
+            default -> MathLayer.STRONG;
+        };
+    }
+
+    private int selectedMathIndex() {
+        return selectedIndex(mathRadios, 2);
     }
 
     private KeyMode selectedKeyMode() {

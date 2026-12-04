@@ -109,12 +109,14 @@ class StringEncryptorTest {
 
         ObfuscatorOptions shared = options(jar, "shared-keys");
         shared.strings = StringLayer.LIGHT;
+        shared.math = MathLayer.OFF;
         shared.stringKey = KeyMode.SEED;
         shared.stringGroupSize = 2;
         Map<String, byte[]> sharedJar = readJar(Obfuscator.run(shared).output());
 
         ObfuscatorOptions split = options(jar, "split-keys");
         split.strings = StringLayer.LIGHT;
+        split.math = MathLayer.OFF;
         split.stringKey = KeyMode.SEPARATE;
         split.stringGroupSize = 2;
         Map<String, byte[]> splitJar = readJar(Obfuscator.run(split).output());

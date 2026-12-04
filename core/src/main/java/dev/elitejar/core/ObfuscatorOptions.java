@@ -52,6 +52,12 @@ public final class ObfuscatorOptions {
      */
     public int stringGroupSize = 8;
 
+    /**
+     * Stage 5: math encryption strength. Every {@code int}/{@code long} constant becomes an
+     * equivalent arithmetic expression; {@link MathLayer#OFF} leaves the numbers readable.
+     */
+    public MathLayer math = MathLayer.STRONG;
+
     /** Class file version of generated decryptors (52 = Java 8, runs everywhere). */
     public int classVersion = 52;
 

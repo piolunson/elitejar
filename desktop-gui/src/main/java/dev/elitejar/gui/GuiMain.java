@@ -3,6 +3,7 @@ package dev.elitejar.gui;
 import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.HelpText;
 import dev.elitejar.core.KeyMode;
+import dev.elitejar.core.MathLayer;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
@@ -138,6 +139,15 @@ public final class GuiMain {
                 "<html><b>Strong</b> - the key follows the character index</html>", true);
         private final JRadioButton stringInsane = new JRadioButton(
                 "<html><b>Insane</b> - two key stages and a reversed payload</html>");
+        private final JRadioButton mathOff = new JRadioButton(
+                "<html><b>Off</b> - leave every number readable</html>");
+        private final JRadioButton mathLight = new JRadioButton(
+                "<html><b>Light</b> - two-operand expressions such as <b>a ^ b</b></html>");
+        private final JRadioButton mathStrong = new JRadioButton(
+                "<html><b>Strong</b> - three-operand expressions such as <b>a * b + c</b>"
+                        + "</html>", true);
+        private final JRadioButton mathInsane = new JRadioButton(
+                "<html><b>Insane</b> - nested four-operand expressions</html>");
         private final JComboBox<KeyMode> keyModeBox = new JComboBox<>(KeyMode.values());
         private final JSpinner groupSpinner =
                 new JSpinner(new SpinnerNumberModel(8, 1, 256, 1));
@@ -172,7 +182,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.0.8");
+            super("\u03B5lit\u03B5j\u03B1r 0.0.9");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -241,7 +251,7 @@ public final class GuiMain {
             brand.putClientProperty(FONT, "brand");
             addLeft(body, brand, 0);
 
-            JLabel tagline = new JLabel("Class + string obfuscator for Fabric mods \u00B7 0.0.8");
+            JLabel tagline = new JLabel("Class + string + math obfuscator for Fabric mods \u00B7 0.0.9");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -249,6 +259,7 @@ public final class GuiMain {
             addLeft(body, summaryPanel(), 14);
             addLeft(body, classPanel(), 12);
             addLeft(body, stringPanel(), 10);
+            addLeft(body, mathPanel(), 10);
             addLeft(body, outputRow(), 12);
             addLeft(body, advancedSection(), 8);
             addLeft(body, resultPanel(), 8);
@@ -543,6 +554,27 @@ public final class GuiMain {
             panel.add(groupRow);
 
             panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 210));
+            return panel;
+        }
+
+        private JPanel mathPanel() {
+            JPanel panel = cardPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(0xE2E6EC)),
+                    BorderFactory.createTitledBorder(
+                            "Stage 5 \u00B7 math encryption")));
+            ButtonGroup group = new ButtonGroup();
+            for (JRadioButton radio : List.of(mathOff, mathLight, mathStrong, mathInsane)) {
+                group.add(radio);
+                panel.add(radio);
+            }
+            JLabel hint = new JLabel("int and long constants become an equivalent arithmetic "
+                    + "expression; float and double stay as they are");
+            hint.putClientProperty(MUTED, Boolean.TRUE);
+            hint.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+            panel.add(hint);
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 172));
             return panel;
         }
 
@@ -941,6 +973,7 @@ public final class GuiMain {
             options.stringKey = keyModeBox.getSelectedItem() instanceof KeyMode mode
                     ? mode : KeyMode.SEPARATE;
             options.stringGroupSize = (Integer) groupSpinner.getValue();
+            options.math = selectedMath();
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
             options.log = this::log;
@@ -962,7 +995,8 @@ public final class GuiMain {
             setBusy(true);
             log("--- obfuscating " + input.getFileName() + " \u00B7 " + options.layer.label()
                     + " \u00B7 strings: " + options.strings.label()
-                    + " \u00B7 key: " + options.stringKey.label() + " ---");
+                    + " \u00B7 key: " + options.stringKey.label()
+                    + " \u00B7 math: " + options.math.label() + " ---");
 
             new SwingWorker<ObfuscationResult, Void>() {
                 @Override
@@ -1003,6 +1037,19 @@ public final class GuiMain {
                 return StringLayer.INSANE;
             }
             return StringLayer.STRONG;
+        }
+
+        private MathLayer selectedMath() {
+            if (mathOff.isSelected()) {
+                return MathLayer.OFF;
+            }
+            if (mathLight.isSelected()) {
+                return MathLayer.LIGHT;
+            }
+            if (mathInsane.isSelected()) {
+                return MathLayer.INSANE;
+            }
+            return MathLayer.STRONG;
         }
 
         private void showResult(ObfuscationResult result) {
@@ -1137,6 +1184,14 @@ public final class GuiMain {
                 keyModeBox.setSelectedIndex(keyMode);
             }
             groupSpinner.setValue(prefs.getInt("stringGroup", 8));
+
+            int math = prefs.getInt("math", MathLayer.STRONG.id());
+            switch (math) {
+                case 0 -> mathOff.setSelected(true);
+                case 1 -> mathLight.setSelected(true);
+                case 3 -> mathInsane.setSelected(true);
+                default -> mathStrong.setSelected(true);
+            }
         }
 
         private void savePrefs() {
@@ -1148,6 +1203,7 @@ public final class GuiMain {
             prefs.putInt("strings", selectedStrings().id());
             prefs.putInt("stringKey", keyModeBox.getSelectedIndex());
             prefs.putInt("stringGroup", (Integer) groupSpinner.getValue());
+            prefs.putInt("math", selectedMath().id());
             prefs.putInt("theme.background", background.getRGB() & 0xFFFFFF);
             prefs.putInt("theme.surface", surface.getRGB() & 0xFFFFFF);
             prefs.putInt("theme.text", textColor.getRGB() & 0xFFFFFF);
