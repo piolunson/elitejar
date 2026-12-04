@@ -4,6 +4,7 @@ import dev.elitejar.core.ClassLayer;
 import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.MathLayer;
+import dev.elitejar.core.MemberLayer;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
@@ -19,9 +20,9 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.1.1",
-        description = "JAR obfuscator (class renaming, string/math encryption, junk code) "
-                + "for Fabric mods.",
+        version = "elitejar 0.2.0",
+        description = "JAR obfuscator (class, method and field renaming, string/math encryption, "
+                + "junk code) for Fabric mods.",
         sortOptions = false
 )
 public final class ObfuscateCommand implements Callable<Integer> {
@@ -91,6 +92,20 @@ public final class ObfuscateCommand implements Callable<Integer> {
                     + "every method; off leaves the methods alone.")
     private String junk = "strong";
 
+    @Option(names = "--methods", paramLabel = "<off|safe|full>", defaultValue = "off",
+            description = "Method renaming (stage 7): safe = private methods only, "
+                    + "full = every method whose whole hierarchy is in the jar, off = unchanged.")
+    private String methods = "off";
+
+    @Option(names = "--fields", paramLabel = "<off|safe|full>", defaultValue = "off",
+            description = "Field renaming (stage 8): safe = private fields only, "
+                    + "full = every field of a renamed class, off = unchanged.")
+    private String fields = "off";
+
+    @Option(names = "--keep-members", paramLabel = "<owner#name>",
+            description = "Keep a method or field name, e.g. com.example.Mod#setup (repeatable).")
+    private List<String> keepMembers = new ArrayList<>();
+
     @Option(names = "--seed", paramLabel = "<n>",
             description = "Name generator and key seed (default 0).")
     private long seed;
@@ -110,12 +125,16 @@ public final class ObfuscateCommand implements Callable<Integer> {
         KeyMode keyMode;
         MathLayer mathLayer;
         JunkLayer junkLayer;
+        MemberLayer methodLayer;
+        MemberLayer fieldLayer;
         try {
             classLayer = noHashPackages ? ClassLayer.OFF : ClassLayer.fromId(layer);
             stringLayer = StringLayer.fromId(strings);
             keyMode = KeyMode.fromId(stringKey);
             mathLayer = MathLayer.fromId(math);
             junkLayer = JunkLayer.fromId(junk);
+            methodLayer = MemberLayer.fromId(methods);
+            fieldLayer = MemberLayer.fromId(fields);
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             return 2;
@@ -139,6 +158,9 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.math = mathLayer;
         options.mathPin = mathPin;
         options.junk = junkLayer;
+        options.methods = methodLayer;
+        options.fields = fieldLayer;
+        options.keepMemberPatterns.addAll(keepMembers);
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

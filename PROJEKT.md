@@ -50,6 +50,11 @@ instead of using ProGuard/R8.
 | D35 | 0.0.9 is **math encryption** with three strengths | 2026-12-04 | `MathLayer`: off, light (2 operands), strong (3, default), insane (4, nested); every int/long constant becomes an equivalent inlined arithmetic expression, float/double untouched, no helper class |
 | D36 | 0.1.0 is **junk code** with three strengths | 2026-12-04 | `JunkLayer`: off, light (1 block), strong (2, default), insane (4); straight-line, stack-balanced dead arithmetic at method entry — no branches, locals or allocations, so frames and behaviour stay valid |
 | D37 | Math and junk **skip class files older than version 49** | 2026-12-04 | `ldc` of an `int` is not guaranteed before Java 5; such classes are left untouched and counted as skipped in the log |
+| D39 | 0.2.0 is **method renaming** (stage 7) and **field renaming** (stage 8) | 2026-12-04 | `MemberLayer`: off, safe (private only), full (hierarchy-aware); off by default |
+| D40 | Member renames are **all-or-nothing per override group** | 2026-12-04 | union-find over the jar hierarchy; a group with a non-renameable member keeps its name |
+| D41 | Member names come from **one pool per descriptor** | 2026-12-04 | never reuse an existing name with that descriptor → no new overrides/hiding |
+| D42 | Members of classes with **external supertypes** keep non-private names | 2026-12-04 | their declarations cannot be seen; `full` still renames private members there |
+| D43 | `--keep-members owner#name` | 2026-12-04 | escape hatch for reflection, serialization and public API; metadata and access widener members are kept automatically |
 | D38 | Math encryption gets an optional **PIN mode** | 2026-12-04 | `--math-pin <code>` / PIN card in both GUIs; operands come from `mega(a, b, c)` (a = digits of the number, b = class file length, c = class files in the project) mixed with the code; empty = old seed-only behaviour, same code + jar = same output |
 
 ## Keep strategy (consequence of D17)
@@ -99,6 +104,9 @@ CLI: `java -jar elitejar.jar -file mod.jar [-o out.jar] [-m mapping.txt] [--keep
 - **R10** — Android: ASM works fine there (class files, not dex). Needs ASM ≥ 9.6 for
   class file 65 (Java 21). File picking through SAF.
 - **R11** — never put the GitHub token in the repo or config; secrets only.
+- **R13** — method/field renaming cannot see external declarations: reflection by name,
+  serialization callbacks and public APIs of other mods must be kept with `--keep-members`.
+  Mixins, access wideners and entrypoints are protected automatically.
 - **R12** — this VM talks to a **sha256** GitHub mirror while the workspace repo is
   **sha1**, so `git fetch/push` from the workspace fails with "mismatched algorithms".
   Push from a `/tmp` clone instead.
@@ -236,7 +244,17 @@ elitejar/
   math card and the Android math card, and the code is remembered between starts. Tests cover
   the formula range and stability, byte-identical output for one PIN, different output for a
   different PIN, and values still loading.
-- Next: Yarn (0.1.2).
+- 0.2.0 implemented: **method renaming (stage 7)** and **field renaming (stage 8)**. `MemberIndex`
+  reads access flags, supertypes, members and annotations; `MemberRenamer` renames a method only
+  when its whole override group is inside the jar (union-find over the hierarchy) and it cannot
+  be called by name from outside (private, or the class has no external supertype and is itself
+  renamed). Constructors, Object/serialization/enum methods, bridges, natives, abstracts,
+  `@Override`, mixin members, Kotlin metadata classes, access widener members and
+  `--keep-members` globs are protected. Fields follow the same gates without the override group.
+  New names come from one pool per descriptor and never reuse an existing name with that
+  descriptor, so a rename cannot create an override or hide a member. `mapping.txt` now lists
+  `method name+descriptor -> new` and `field name descriptor -> new` under each class. 10 new
+  tests (38 total). Next: Yarn (0.2.1).
 
 ## Log
 
@@ -282,3 +300,6 @@ elitejar/
   number size, class file length and class count), on/off in CLI, desktop GUI and Android,
   trilingual help, tests for reproducibility and code sensitivity, tag + release v0.1.1.
   Yarn moved to 0.1.2.
+- 2026-12-04 — 0.2.0: method renaming (stage 7) and field renaming (stage 8), off/safe/full in
+  CLI, desktop GUI and Android, member lines in mapping.txt, `--keep-members`, trilingual help,
+  10 new tests (38 total), tag + release v0.2.0. Yarn moved to 0.2.1.

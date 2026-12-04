@@ -71,6 +71,21 @@ public final class ObfuscatorOptions {
      */
     public JunkLayer junk = JunkLayer.STRONG;
 
+    /**
+     * Stage 7: method renaming strength. {@link MemberLayer#OFF} leaves every method name as it
+     * is, {@link MemberLayer#SAFE} renames private methods, {@link MemberLayer#FULL} also renames
+     * non-private methods whose whole type hierarchy is inside the jar.
+     */
+    public MemberLayer methods = MemberLayer.OFF;
+
+    /**
+     * Stage 8: field renaming strength, with the same three levels as {@link #methods}.
+     */
+    public MemberLayer fields = MemberLayer.OFF;
+
+    /** Globs of members that keep their names, written as {@code fully.qualified.Owner#name}. */
+    public final List<String> keepMemberPatterns = new ArrayList<>();
+
     /** Class file version of generated decryptors (52 = Java 8, runs everywhere). */
     public int classVersion = 52;
 

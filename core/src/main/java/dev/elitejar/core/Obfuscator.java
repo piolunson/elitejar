@@ -141,7 +141,19 @@ public final class Obfuscator {
                 + ", renamed: " + mapping.size() + ", class layer: " + layer.label()
                 + (layer == ClassLayer.OFF ? "" : ", packages hashed: " + packagePaths.size()));
 
-        Remapper remapper = new MapRemapper(mapping);
+        MemberLayer methodLayer = opts.methods != null ? opts.methods : MemberLayer.OFF;
+        MemberLayer fieldLayer = opts.fields != null ? opts.fields : MemberLayer.OFF;
+        MemberRenamer.Result members = MemberRenamer.run(entries, kept, opts,
+                methodLayer, fieldLayer);
+        if (methodLayer != MemberLayer.OFF || fieldLayer != MemberLayer.OFF) {
+            opts.log.accept("members: " + members.methods().size() + " methods, "
+                    + members.fields().size() + " fields renamed \u00B7 methods: "
+                    + methodLayer.label() + " \u00B7 fields: " + fieldLayer.label()
+                    + (members.blockedGroups() > 0
+                    ? " \u00B7 " + members.blockedGroups() + " override groups kept" : ""));
+        }
+
+        Remapper remapper = new MapRemapper(mapping, members);
         Map<String, byte[]> rewritten = new LinkedHashMap<>();
         Map<String, String> entryKeyByClass = new LinkedHashMap<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
@@ -191,7 +203,7 @@ public final class Obfuscator {
             opts.log.accept("dry-run: plan ready, nothing written");
         } else {
             writeJar(output, rewritten);
-            writeMapping(mappingFile, mapping);
+            writeMapping(mappingFile, mapping, members);
             opts.log.accept("written:  " + output);
             opts.log.accept("mapping:  " + mappingFile);
         }
@@ -337,13 +349,16 @@ public final class Obfuscator {
         }
     }
 
-    private static void writeMapping(Path target, Map<String, String> mapping) throws IOException {
+    private static void writeMapping(Path target, Map<String, String> mapping,
+                                     MemberRenamer.Result members) throws IOException {
         createParent(target);
+        List<String> classes = new ArrayList<>(mapping.keySet());
+        classes.sort(Comparator.naturalOrder());
         List<String> lines = new ArrayList<>();
-        for (Map.Entry<String, String> entry : mapping.entrySet()) {
-            lines.add(ClassNames.dotted(entry.getKey()) + " -> " + ClassNames.dotted(entry.getValue()));
+        for (String name : classes) {
+            lines.add(ClassNames.dotted(name) + " -> " + ClassNames.dotted(mapping.get(name)));
+            lines.addAll(members.memberLines(name));
         }
-        lines.sort(Comparator.naturalOrder());
         Files.write(target, lines, StandardCharsets.UTF_8);
     }
 
@@ -375,15 +390,27 @@ public final class Obfuscator {
     private static final class MapRemapper extends Remapper {
 
         private final Map<String, String> mapping;
+        private final MemberRenamer.Result members;
 
-        private MapRemapper(Map<String, String> mapping) {
+        private MapRemapper(Map<String, String> mapping, MemberRenamer.Result members) {
             this.mapping = mapping;
+            this.members = members;
         }
 
         @Override
         public String map(String internalName) {
             String mapped = mapping.get(internalName);
             return mapped != null ? mapped : internalName;
+        }
+
+        @Override
+        public String mapMethodName(String owner, String name, String descriptor) {
+            return members.methodName(owner, name, descriptor);
+        }
+
+        @Override
+        public String mapFieldName(String owner, String name, String descriptor) {
+            return members.fieldName(owner, name, descriptor);
         }
     }
 }

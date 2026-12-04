@@ -58,6 +58,7 @@ import dev.elitejar.core.HelpText;
 import dev.elitejar.core.JunkLayer;
 import dev.elitejar.core.KeyMode;
 import dev.elitejar.core.MathLayer;
+import dev.elitejar.core.MemberLayer;
 import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
@@ -136,6 +137,7 @@ public final class MainActivity extends Activity {
     private EditText mathPinCode;
     private EditText keep;
     private EditText rename;
+    private EditText keepMembers;
     private CheckBox autodetect;
     private CheckBox dryRun;
     private CheckBox mathPinBox;
@@ -145,6 +147,8 @@ public final class MainActivity extends Activity {
     private final List<RadioButton> keyRadios = new ArrayList<>();
     private final List<RadioButton> mathRadios = new ArrayList<>();
     private final List<RadioButton> junkRadios = new ArrayList<>();
+    private final List<RadioButton> methodRadios = new ArrayList<>();
+    private final List<RadioButton> fieldRadios = new ArrayList<>();
     private final List<RadioButton> paletteRadios = new ArrayList<>();
     private final List<RadioButton> fontRadios = new ArrayList<>();
     private final List<RadioButton> helpRadios = new ArrayList<>();
@@ -515,6 +519,36 @@ public final class MainActivity extends Activity {
         junkHint.setPadding(0, dp(4), 0, 0);
         card.addView(junkHint);
 
+        card.addView(section("7 \u00B7 METHOD NAMES"), spaced(dp(16)));
+
+        RadioGroup methodNames = new RadioGroup(this);
+        methodNames.setOrientation(RadioGroup.VERTICAL);
+        methodRadios.clear();
+        methodRadios.add(radio(methodNames, "Off - method names stay readable"));
+        methodRadios.add(radio(methodNames, "Safe - private methods only"));
+        methodRadios.add(radio(methodNames, "Full - every method whose hierarchy is known"));
+        methodRadios.get(0).setChecked(true);
+        card.addView(methodNames, spaced(dp(2)));
+        TextView methodHint = text("Overrides move together with their whole group; mixin and "
+                + "entrypoint methods keep their names.", 11f, mutedColor);
+        methodHint.setPadding(0, dp(4), 0, 0);
+        card.addView(methodHint);
+
+        card.addView(section("8 \u00B7 FIELD NAMES"), spaced(dp(16)));
+
+        RadioGroup fieldNames = new RadioGroup(this);
+        fieldNames.setOrientation(RadioGroup.VERTICAL);
+        fieldRadios.clear();
+        fieldRadios.add(radio(fieldNames, "Off - field names stay readable"));
+        fieldRadios.add(radio(fieldNames, "Safe - private fields only"));
+        fieldRadios.add(radio(fieldNames, "Full - every field of a renamed class"));
+        fieldRadios.get(0).setChecked(true);
+        card.addView(fieldNames, spaced(dp(2)));
+        TextView fieldHint = text("Enum constants, serialVersionUID and access widener fields "
+                + "keep their names.", 11f, mutedColor);
+        fieldHint.setPadding(0, dp(4), 0, 0);
+        card.addView(fieldHint);
+
         advancedToggle = text("\u25B8 Advanced options", 13f, accent);
         advancedToggle.setPadding(0, dp(16), 0, dp(4));
         advancedToggle.setClickable(true);
@@ -552,6 +586,11 @@ public final class MainActivity extends Activity {
         rename = input("com.example.internal.*", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2);
         advancedPanel.addView(rename, spaced(dp(6)));
+
+        advancedPanel.addView(fieldLabel("Keep members - owner#name, one per line"));
+        keepMembers = input("com.example.Mod#setup", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2);
+        advancedPanel.addView(keepMembers, spaced(dp(6)));
 
         card.addView(advancedPanel);
         return card;
@@ -826,6 +865,9 @@ public final class MainActivity extends Activity {
         state.mathPin = mathPinBox != null && mathPinBox.isChecked();
         state.mathPinCode = mathPinCode == null ? "" : mathPinCode.getText().toString();
         state.junk = selectedJunkIndex();
+        state.methods = selectedMethodsIndex();
+        state.fields = selectedFieldsIndex();
+        state.keepMembers = keepMembers == null ? "" : keepMembers.getText().toString();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
         state.result = resultMessage == null ? "" : resultMessage.getText().toString();
@@ -858,6 +900,15 @@ public final class MainActivity extends Activity {
         }
         if (state.junk >= 0 && state.junk < junkRadios.size()) {
             junkRadios.get(state.junk).setChecked(true);
+        }
+        if (state.methods >= 0 && state.methods < methodRadios.size()) {
+            methodRadios.get(state.methods).setChecked(true);
+        }
+        if (state.fields >= 0 && state.fields < fieldRadios.size()) {
+            fieldRadios.get(state.fields).setChecked(true);
+        }
+        if (keepMembers != null) {
+            keepMembers.setText(state.keepMembers);
         }
         if (mathPinBox != null) {
             mathPinBox.setChecked(state.mathPin);
@@ -894,6 +945,9 @@ public final class MainActivity extends Activity {
         boolean mathPin;
         String mathPinCode;
         int junk;
+        int methods;
+        int fields;
+        String keepMembers;
         String status;
         String log;
         String result;
@@ -931,6 +985,14 @@ public final class MainActivity extends Activity {
         if (junk >= 0 && junk < junkRadios.size()) {
             junkRadios.get(junk).setChecked(true);
         }
+        int methods = prefs.getInt("methods", MemberLayer.OFF.id());
+        if (methods >= 0 && methods < methodRadios.size()) {
+            methodRadios.get(methods).setChecked(true);
+        }
+        int fields = prefs.getInt("fields", MemberLayer.OFF.id());
+        if (fields >= 0 && fields < fieldRadios.size()) {
+            fieldRadios.get(fields).setChecked(true);
+        }
 
         String tree = prefs.getString("outputTree", null);
         if (tree != null) {
@@ -966,6 +1028,8 @@ public final class MainActivity extends Activity {
                 .putBoolean("mathPin", mathPinBox.isChecked())
                 .putString("mathPinCode", mathPinCode.getText().toString())
                 .putInt("junk", selectedJunkIndex())
+                .putInt("methods", selectedMethodsIndex())
+                .putInt("fields", selectedFieldsIndex())
                 .apply();
     }
 
@@ -1193,6 +1257,8 @@ public final class MainActivity extends Activity {
         options.math = selectedMath();
         options.mathPin = selectedMathPin();
         options.junk = selectedJunk();
+        options.methods = selectedMethods();
+        options.fields = selectedFields();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
         options.log = this::appendLog;
@@ -1205,6 +1271,7 @@ public final class MainActivity extends Activity {
 
         lines(keep).forEach(options.keepPatterns::add);
         lines(rename).forEach(options.renamePatterns::add);
+        lines(keepMembers).forEach(options.keepMemberPatterns::add);
 
         savePrefs();
         hideResult();
@@ -1672,6 +1739,30 @@ public final class MainActivity extends Activity {
 
     private int selectedJunkIndex() {
         return selectedIndex(junkRadios, 2);
+    }
+
+    private MemberLayer selectedMethods() {
+        return switch (selectedMethodsIndex()) {
+            case 1 -> MemberLayer.SAFE;
+            case 2 -> MemberLayer.FULL;
+            default -> MemberLayer.OFF;
+        };
+    }
+
+    private int selectedMethodsIndex() {
+        return selectedIndex(methodRadios, 0);
+    }
+
+    private MemberLayer selectedFields() {
+        return switch (selectedFieldsIndex()) {
+            case 1 -> MemberLayer.SAFE;
+            case 2 -> MemberLayer.FULL;
+            default -> MemberLayer.OFF;
+        };
+    }
+
+    private int selectedFieldsIndex() {
+        return selectedIndex(fieldRadios, 0);
     }
 
     private KeyMode selectedKeyMode() {
