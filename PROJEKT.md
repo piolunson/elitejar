@@ -50,6 +50,7 @@ instead of using ProGuard/R8.
 | D35 | 0.0.9 is **math encryption** with three strengths | 2026-12-04 | `MathLayer`: off, light (2 operands), strong (3, default), insane (4, nested); every int/long constant becomes an equivalent inlined arithmetic expression, float/double untouched, no helper class |
 | D36 | 0.1.0 is **junk code** with three strengths | 2026-12-04 | `JunkLayer`: off, light (1 block), strong (2, default), insane (4); straight-line, stack-balanced dead arithmetic at method entry — no branches, locals or allocations, so frames and behaviour stay valid |
 | D37 | Math and junk **skip class files older than version 49** | 2026-12-04 | `ldc` of an `int` is not guaranteed before Java 5; such classes are left untouched and counted as skipped in the log |
+| D38 | Math encryption gets an optional **PIN mode** | 2026-12-04 | `--math-pin <code>` / PIN card in both GUIs; operands come from `mega(a, b, c)` (a = digits of the number, b = class file length, c = class files in the project) mixed with the code; empty = old seed-only behaviour, same code + jar = same output |
 
 ## Keep strategy (consequence of D17)
 
@@ -228,7 +229,14 @@ elitejar/
   `JunkEncryptorTest` checks every strength (constructors, instance state, loops, try/catch,
   switches, concatenation, long math), an exact pop count per block, `off` adding nothing,
   old-class skipping and the full layer-2 + strings + math combination.
-- Next: Yarn (0.1.1).
+- 0.1.1 implemented: **math PIN mode**. With a PIN the operands of every rewritten constant
+  come from a sin/cos hash (`MathPin.mega`) over the number of digits, the class file length
+  and the class count, mixed with the code and the method seed. Without a PIN the old
+  seed-only path is byte-for-byte unchanged. On/off lives in CLI (`--math-pin`), the desktop
+  math card and the Android math card, and the code is remembered between starts. Tests cover
+  the formula range and stability, byte-identical output for one PIN, different output for a
+  different PIN, and values still loading.
+- Next: Yarn (0.1.2).
 
 ## Log
 
@@ -270,3 +278,7 @@ elitejar/
   (skipped + reported, with tests for 48/49 and a full-pipeline load), junk code stage added
   (three strengths, dead stack-balanced arithmetic, no frames involved), junk card in both
   GUIs, trilingual help, docs, tag + release v0.1.0.
+- 2026-12-04 — 0.1.1: math PIN mode (optional code; operands from a sin/cos hash over the PIN,
+  number size, class file length and class count), on/off in CLI, desktop GUI and Android,
+  trilingual help, tests for reproducibility and code sensitivity, tag + release v0.1.1.
+  Yarn moved to 0.1.2.

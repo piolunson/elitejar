@@ -19,7 +19,7 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.1.0",
+        version = "elitejar 0.1.1",
         description = "JAR obfuscator (class renaming, string/math encryption, junk code) "
                 + "for Fabric mods.",
         sortOptions = false
@@ -80,6 +80,12 @@ public final class ObfuscateCommand implements Callable<Integer> {
                     + "equivalent arithmetic expression; off leaves the numbers readable.")
     private String math = "strong";
 
+    @Option(names = "--math-pin", paramLabel = "<code>",
+            description = "PIN mode for math encryption (stage 5): operands are derived from "
+                    + "the code plus the number, class file and project size; leave out to "
+                    + "disable.")
+    private String mathPin = "";
+
     @Option(names = "--junk", paramLabel = "<off|light|strong|insane>", defaultValue = "strong",
             description = "Junk code (stage 6): straight-line dead arithmetic at the start of "
                     + "every method; off leaves the methods alone.")
@@ -131,6 +137,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.stringKey = keyMode;
         options.stringGroupSize = stringGroup;
         options.math = mathLayer;
+        options.mathPin = mathPin;
         options.junk = junkLayer;
         options.seed = seed;
         options.dryRun = dryRun;

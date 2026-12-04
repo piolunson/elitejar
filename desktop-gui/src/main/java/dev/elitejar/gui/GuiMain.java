@@ -149,6 +149,8 @@ public final class GuiMain {
                         + "</html>", true);
         private final JRadioButton mathInsane = new JRadioButton(
                 "<html><b>Insane</b> - nested four-operand expressions</html>");
+        private final JCheckBox mathPinBox = new JCheckBox("PIN code", false);
+        private final JTextField mathPinField = new JTextField(14);
         private final JRadioButton junkOff = new JRadioButton(
                 "<html><b>Off</b> - no junk code</html>");
         private final JRadioButton junkLight = new JRadioButton(
@@ -191,7 +193,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.1.0");
+            super("\u03B5lit\u03B5j\u03B1r 0.1.1");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -260,7 +262,7 @@ public final class GuiMain {
             brand.putClientProperty(FONT, "brand");
             addLeft(body, brand, 0);
 
-            JLabel tagline = new JLabel("Class + string + math + junk obfuscator for Fabric mods \u00B7 0.1.0");
+            JLabel tagline = new JLabel("Class + string + math + junk obfuscator for Fabric mods \u00B7 0.1.1");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -584,7 +586,26 @@ public final class GuiMain {
             hint.putClientProperty(MUTED, Boolean.TRUE);
             hint.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
             panel.add(hint);
-            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 172));
+
+            JPanel pinRow = new JPanel();
+            pinRow.setLayout(new BoxLayout(pinRow, BoxLayout.X_AXIS));
+            pinRow.add(mathPinBox);
+            pinRow.add(Box.createHorizontalStrut(6));
+            mathPinField.setToolTipText("code used to derive math operands");
+            mathPinField.setEnabled(false);
+            pinRow.add(mathPinField);
+            pinRow.add(Box.createHorizontalStrut(10));
+            JLabel pinHint = new JLabel("optional: operands = code + number/file/project size");
+            pinHint.putClientProperty(MUTED, Boolean.TRUE);
+            pinRow.add(pinHint);
+            pinRow.add(Box.createHorizontalGlue());
+            pinRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+            mathPinBox.addActionListener(event ->
+                    mathPinField.setEnabled(mathPinBox.isSelected()));
+            panel.add(Box.createVerticalStrut(4));
+            panel.add(pinRow);
+
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 214));
             return panel;
         }
 
@@ -1005,6 +1026,7 @@ public final class GuiMain {
                     ? mode : KeyMode.SEPARATE;
             options.stringGroupSize = (Integer) groupSpinner.getValue();
             options.math = selectedMath();
+            options.mathPin = selectedMathPin();
             options.junk = selectedJunk();
             options.dryRun = dryRunBox.isSelected();
             options.verbose = true;
@@ -1029,6 +1051,7 @@ public final class GuiMain {
                     + " \u00B7 strings: " + options.strings.label()
                     + " \u00B7 key: " + options.stringKey.label()
                     + " \u00B7 math: " + options.math.label()
+                    + (options.mathPin.isEmpty() ? "" : " + PIN")
                     + " \u00B7 junk: " + options.junk.label() + " ---");
 
             new SwingWorker<ObfuscationResult, Void>() {
@@ -1083,6 +1106,10 @@ public final class GuiMain {
                 return MathLayer.INSANE;
             }
             return MathLayer.STRONG;
+        }
+
+        private String selectedMathPin() {
+            return mathPinBox.isSelected() ? mathPinField.getText().trim() : "";
         }
 
         private JunkLayer selectedJunk() {
@@ -1238,6 +1265,9 @@ public final class GuiMain {
                 case 3 -> mathInsane.setSelected(true);
                 default -> mathStrong.setSelected(true);
             }
+            mathPinBox.setSelected(prefs.getBoolean("mathPin", false));
+            mathPinField.setText(prefs.get("mathPinCode", ""));
+            mathPinField.setEnabled(mathPinBox.isSelected());
 
             int junk = prefs.getInt("junk", JunkLayer.STRONG.id());
             switch (junk) {
@@ -1258,6 +1288,8 @@ public final class GuiMain {
             prefs.putInt("stringKey", keyModeBox.getSelectedIndex());
             prefs.putInt("stringGroup", (Integer) groupSpinner.getValue());
             prefs.putInt("math", selectedMath().id());
+            prefs.putBoolean("mathPin", mathPinBox.isSelected());
+            prefs.put("mathPinCode", mathPinField.getText().trim());
             prefs.putInt("junk", selectedJunk().id());
             prefs.putInt("theme.background", background.getRGB() & 0xFFFFFF);
             prefs.putInt("theme.surface", surface.getRGB() & 0xFFFFFF);

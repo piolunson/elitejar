@@ -59,6 +59,13 @@ public final class ObfuscatorOptions {
     public MathLayer math = MathLayer.STRONG;
 
     /**
+     * Optional PIN code for stage 5. When set, the operands of every constant are derived from
+     * the code and the project shape (digits of the number, class file length, class count)
+     * instead of the run seed. Empty disables PIN mode.
+     */
+    public String mathPin = "";
+
+    /**
      * Stage 6: junk code strength. Straight-line dead arithmetic is inserted at the start of
      * every method; {@link JunkLayer#OFF} leaves the methods alone.
      */

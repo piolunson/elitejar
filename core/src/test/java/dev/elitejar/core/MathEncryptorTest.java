@@ -26,6 +26,7 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -200,6 +201,61 @@ class MathEncryptorTest {
             assertEquals(1_234_567_890_123L,
                     invokeIn(loader, result, "com/example/math/Old", "other"));
         }
+    }
+
+    @Test
+    void pinModeReproducesTheSameExpressions() throws Exception {
+        Path jar = buildFixtureJar();
+
+        ObfuscatorOptions first = options(jar, "math-pin-a");
+        first.strings = StringLayer.OFF;
+        first.math = MathLayer.INSANE;
+        first.mathPin = "4815162342";
+        first.junk = JunkLayer.OFF;
+
+        ObfuscatorOptions second = options(jar, "math-pin-b");
+        second.strings = StringLayer.OFF;
+        second.math = MathLayer.INSANE;
+        second.mathPin = "4815162342";
+        second.junk = JunkLayer.OFF;
+
+        ObfuscationResult firstRun = Obfuscator.run(first);
+        ObfuscationResult secondRun = Obfuscator.run(second);
+        String className = firstRun.mappings().get(NUMBERS) + ".class";
+        assertArrayEquals(readJar(firstRun.output()).get(className),
+                readJar(secondRun.output()).get(className),
+                "the same PIN and jar must reproduce the same math");
+
+        try (URLClassLoader loader = loader(firstRun)) {
+            assertEquals(7, invoke(loader, firstRun, "small"));
+            assertEquals(-123456, invoke(loader, firstRun, "negative"));
+            assertEquals(9_876_543_210L, invoke(loader, firstRun, "big"));
+            assertEquals(6, invoke(loader, firstRun, "array"));
+            assertEquals(32, invoke(loader, firstRun, "loop"));
+            assertEquals(70, invoke(loader, firstRun, "pick", 7));
+        }
+
+        ObfuscatorOptions otherPin = options(jar, "math-pin-c");
+        otherPin.strings = StringLayer.OFF;
+        otherPin.math = MathLayer.INSANE;
+        otherPin.mathPin = "0000";
+        otherPin.junk = JunkLayer.OFF;
+        ObfuscationResult otherRun = Obfuscator.run(otherPin);
+        assertFalse(Arrays.equals(readJar(firstRun.output()).get(className),
+                        readJar(otherRun.output()).get(className)),
+                "a different PIN must produce different math");
+    }
+
+    @Test
+    void pinFormulaIsStableAndRangeChecked() {
+        double sample = MathPin.mega(1, 2, 3);
+        assertEquals(sample, MathPin.mega(1, 2, 3), 0.0);
+        assertTrue(sample >= 0.0 && sample < 100.0);
+        assertNotEquals(sample, MathPin.mega(3, 2, 1), 0.0);
+        assertNotEquals(MathPin.key("1234", 1, 2, 3), MathPin.key("4321", 1, 2, 3));
+        assertEquals(1, MathPin.sizeOf(0));
+        assertEquals(3, MathPin.sizeOf(-123));
+        assertEquals(19, MathPin.sizeOf(Long.MIN_VALUE));
     }
 
     // ------------------------------------------------------------------ helpers

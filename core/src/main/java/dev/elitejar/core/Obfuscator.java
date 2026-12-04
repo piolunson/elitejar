@@ -175,7 +175,8 @@ public final class Obfuscator {
             opts.log.accept("math: " + math.constants + " numeric constants rewritten in "
                     + math.classes + " classes \u00B7 " + mathLayer.label()
                     + (math.skipped > 0 ? " \u00B7 skipped " + math.skipped
-                    + " pre-Java-5 classes" : ""));
+                    + " pre-Java-5 classes" : "")
+                    + (MathPin.isEnabled(opts.mathPin) ? " \u00B7 PIN" : ""));
         }
 
         if (junkLayer != JunkLayer.OFF) {

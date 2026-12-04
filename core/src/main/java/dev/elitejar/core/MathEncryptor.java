@@ -57,6 +57,8 @@ final class MathEncryptor {
             return new Stats(0, 0, 0);
         }
 
+        String pin = MathPin.normalize(opts.mathPin);
+        int classCount = classCount(classes);
         int constants = 0;
         int touched = 0;
         int skipped = 0;
@@ -70,7 +72,8 @@ final class MathEncryptor {
                 continue;
             }
             int[] count = {0};
-            byte[] rewritten = rewrite(entry.getValue(), name, layer, opts.seed, count);
+            byte[] rewritten = rewrite(entry.getValue(), name, layer, opts.seed, pin,
+                    classCount, count);
             if (rewritten != null && count[0] > 0) {
                 entry.setValue(rewritten);
                 constants += count[0];
@@ -78,6 +81,17 @@ final class MathEncryptor {
             }
         }
         return new Stats(constants, touched, skipped);
+    }
+
+    /** Number of class files in the project — the {@code c} input of the PIN formula. */
+    private static int classCount(Map<String, byte[]> classes) {
+        int count = 0;
+        for (String name : classes.keySet()) {
+            if (name.endsWith(".class") && !name.endsWith("module-info.class")) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Major version from the class header, or 0 for bytes that are not a class file. */
@@ -91,7 +105,7 @@ final class MathEncryptor {
     }
 
     private static byte[] rewrite(byte[] bytes, String className, MathLayer layer, long seed,
-                                  int[] count) {
+                                  String pin, int classCount, int[] count) {
         ClassReader reader;
         try {
             reader = new ClassReader(bytes);
@@ -99,6 +113,7 @@ final class MathEncryptor {
             return null;
         }
 
+        int fileLength = bytes.length;
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
@@ -111,7 +126,8 @@ final class MathEncryptor {
                 }
                 long methodSeed = mix(seed + className.hashCode())
                         ^ ((long) (name + descriptor).hashCode() << 32);
-                return new Rewriter(visitor, layer, new Random(methodSeed), count);
+                return new Rewriter(visitor, layer, methodSeed, pin, fileLength, classCount,
+                        count);
             }
         }, 0);
         return writer.toByteArray();
@@ -130,24 +146,46 @@ final class MathEncryptor {
         private final MathLayer layer;
         private final Random random;
         private final int[] count;
+        private final long methodSeed;
+        private final String pin;
+        private final int fileLength;
+        private final int classCount;
 
-        Rewriter(MethodVisitor visitor, MathLayer layer, Random random, int[] count) {
+        Rewriter(MethodVisitor visitor, MathLayer layer, long methodSeed, String pin,
+                 int fileLength, int classCount, int[] count) {
             super(Opcodes.ASM9, visitor);
             this.out = visitor;
             this.layer = layer;
-            this.random = random;
+            this.methodSeed = methodSeed;
+            this.random = new Random(methodSeed);
+            this.pin = pin;
+            this.fileLength = fileLength;
+            this.classCount = classCount;
             this.count = count;
+        }
+
+        /**
+         * Plain mode keeps one Random per method, as before. PIN mode derives a fresh key from
+         * the code and the number/file/project shape for every constant.
+         */
+        private Random randomFor(long value) {
+            if (pin == null) {
+                return random;
+            }
+            return new Random(methodSeed
+                    ^ MathPin.key(pin, MathPin.sizeOf(value), fileLength, classCount));
         }
 
         @Override
         public void visitInsn(int opcode) {
             if (opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5) {
-                emitInt(out, opcode - Opcodes.ICONST_0, layer, random);
+                emitInt(out, opcode - Opcodes.ICONST_0, layer, randomFor(opcode - Opcodes.ICONST_0));
                 count[0]++;
                 return;
             }
             if (opcode == Opcodes.LCONST_0 || opcode == Opcodes.LCONST_1) {
-                emitLong(out, opcode == Opcodes.LCONST_1 ? 1L : 0L, layer, random);
+                long constant = opcode == Opcodes.LCONST_1 ? 1L : 0L;
+                emitLong(out, constant, layer, randomFor(constant));
                 count[0]++;
                 return;
             }
@@ -157,7 +195,7 @@ final class MathEncryptor {
         @Override
         public void visitIntInsn(int opcode, int operand) {
             if (opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH) {
-                emitInt(out, operand, layer, random);
+                emitInt(out, operand, layer, randomFor(operand));
                 count[0]++;
                 return;
             }
@@ -167,12 +205,12 @@ final class MathEncryptor {
         @Override
         public void visitLdcInsn(Object value) {
             if (value instanceof Integer number) {
-                emitInt(out, number, layer, random);
+                emitInt(out, number, layer, randomFor(number));
                 count[0]++;
                 return;
             }
             if (value instanceof Long number) {
-                emitLong(out, number, layer, random);
+                emitLong(out, number, layer, randomFor(number));
                 count[0]++;
                 return;
             }

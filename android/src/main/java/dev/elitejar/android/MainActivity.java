@@ -133,10 +133,12 @@ public final class MainActivity extends Activity {
     private EditText fileName;
     private EditText seed;
     private EditText stringGroup;
+    private EditText mathPinCode;
     private EditText keep;
     private EditText rename;
     private CheckBox autodetect;
     private CheckBox dryRun;
+    private CheckBox mathPinBox;
     private Button obfuscate;
     private final List<RadioButton> layerRadios = new ArrayList<>();
     private final List<RadioButton> stringRadios = new ArrayList<>();
@@ -477,6 +479,25 @@ public final class MainActivity extends Activity {
         mathHint.setPadding(0, dp(4), 0, 0);
         card.addView(mathHint);
 
+        LinearLayout pinRow = new LinearLayout(this);
+        pinRow.setOrientation(LinearLayout.HORIZONTAL);
+        pinRow.setGravity(Gravity.CENTER_VERTICAL);
+        mathPinBox = check("PIN code");
+        mathPinCode = input("code", InputType.TYPE_CLASS_TEXT, 0);
+        mathPinCode.setEnabled(false);
+        mathPinBox.setOnCheckedChangeListener((button, checked) ->
+                mathPinCode.setEnabled(checked));
+        pinRow.addView(mathPinBox);
+        LinearLayout.LayoutParams pinParams =
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        pinParams.leftMargin = dp(10);
+        pinRow.addView(mathPinCode, pinParams);
+        card.addView(pinRow, spaced(dp(8)));
+        TextView mathPinHint = text("Optional: operands are derived from the code plus the "
+                + "number, file and project size.", 11f, mutedColor);
+        mathPinHint.setPadding(0, dp(4), 0, 0);
+        card.addView(mathPinHint);
+
         card.addView(section("6 \u00B7 JUNK CODE"), spaced(dp(16)));
 
         RadioGroup junk = new RadioGroup(this);
@@ -802,6 +823,8 @@ public final class MainActivity extends Activity {
         state.strings = selectedStringsIndex();
         state.key = selectedKeyIndex();
         state.math = selectedMathIndex();
+        state.mathPin = mathPinBox != null && mathPinBox.isChecked();
+        state.mathPinCode = mathPinCode == null ? "" : mathPinCode.getText().toString();
         state.junk = selectedJunkIndex();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
@@ -836,6 +859,13 @@ public final class MainActivity extends Activity {
         if (state.junk >= 0 && state.junk < junkRadios.size()) {
             junkRadios.get(state.junk).setChecked(true);
         }
+        if (mathPinBox != null) {
+            mathPinBox.setChecked(state.mathPin);
+        }
+        if (mathPinCode != null) {
+            mathPinCode.setText(state.mathPinCode);
+            mathPinCode.setEnabled(state.mathPin);
+        }
         status.setText(state.status);
         log.setText(state.log);
         resultMessage.setText(state.result);
@@ -861,6 +891,8 @@ public final class MainActivity extends Activity {
         int strings;
         int key;
         int math;
+        boolean mathPin;
+        String mathPinCode;
         int junk;
         String status;
         String log;
@@ -892,6 +924,9 @@ public final class MainActivity extends Activity {
         if (math >= 0 && math < mathRadios.size()) {
             mathRadios.get(math).setChecked(true);
         }
+        mathPinBox.setChecked(prefs.getBoolean("mathPin", false));
+        mathPinCode.setText(prefs.getString("mathPinCode", ""));
+        mathPinCode.setEnabled(mathPinBox.isChecked());
         int junk = prefs.getInt("junk", JunkLayer.STRONG.id());
         if (junk >= 0 && junk < junkRadios.size()) {
             junkRadios.get(junk).setChecked(true);
@@ -928,6 +963,8 @@ public final class MainActivity extends Activity {
                 .putInt("strings", selectedStringsIndex())
                 .putInt("stringKey", selectedKeyIndex())
                 .putInt("math", selectedMathIndex())
+                .putBoolean("mathPin", mathPinBox.isChecked())
+                .putString("mathPinCode", mathPinCode.getText().toString())
                 .putInt("junk", selectedJunkIndex())
                 .apply();
     }
@@ -1154,6 +1191,7 @@ public final class MainActivity extends Activity {
         options.stringKey = selectedKeyMode();
         options.stringGroupSize = groupSize();
         options.math = selectedMath();
+        options.mathPin = selectedMathPin();
         options.junk = selectedJunk();
         options.dryRun = dryRun.isChecked();
         options.verbose = true;
@@ -1616,6 +1654,11 @@ public final class MainActivity extends Activity {
 
     private int selectedMathIndex() {
         return selectedIndex(mathRadios, 2);
+    }
+
+    private String selectedMathPin() {
+        return mathPinBox != null && mathPinBox.isChecked() && mathPinCode != null
+                ? mathPinCode.getText().toString().trim() : "";
     }
 
     private JunkLayer selectedJunk() {
