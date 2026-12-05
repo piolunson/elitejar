@@ -2,7 +2,7 @@
 
 <img src="icon.png" alt="εlitεjαr icon" width="140">
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.3.1** — nine obfuscation
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.3.2** — nine obfuscation
 stages, a UI built around four tabs, and everything the loader needs left untouched.
 
 The shipped `elitejar.jar` is compiled for **Java 8** (class file version 52), so it runs on
@@ -193,7 +193,10 @@ page in three languages. Everything is remembered between starts.
   `java -jar elitejar.jar` works on Java 8, 11, 17 and 21 instead of failing with
   `UnsupportedClassVersionError`; sources rewritten without records, switch expressions and
   pattern matching ✅
-- 0.3.2 — Yarn support
+- 0.3.2 — the desktop GUI enables **Obfuscate** as soon as a jar is loaded (it stayed
+  disabled until the first run, so the button could not be pressed at all), and the status bar
+  says `Ready - press Obfuscate` ✅
+- 0.3.3 — Yarn support
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

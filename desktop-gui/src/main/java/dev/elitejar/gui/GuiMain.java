@@ -216,7 +216,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.3.1");
+            super("\u03B5lit\u03B5j\u03B1r 0.3.2");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -286,7 +286,7 @@ public final class GuiMain {
             addLeft(body, brand, 0);
 
             JLabel tagline = new JLabel("Class + member + string + math + junk obfuscator for Fabric "
-                    + "mods \u00B7 0.3.1");
+                    + "mods \u00B7 0.3.2");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -1032,6 +1032,8 @@ public final class GuiMain {
             modDetails.setText(" ");
             resultPanel.setVisible(false);
             updateOutputLabel();
+            setBusy(false);
+            status.setText("Ready - press Obfuscate");
             if (prefs != null) {
                 prefs.put("dir", parent == null ? "" : parent.toString());
             }

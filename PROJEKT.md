@@ -280,6 +280,12 @@ elitejar/
   and `List.of`/`Set.of`/`Map.of`/`List.copyOf`/`isBlank`/`lines`/`Path.of`/`readAllBytes`
   were replaced with Java 8 equivalents. `android` keeps Java 17 sources; the tests keep
   building at release 17. Next: Yarn (0.3.2).
+- 0.3.2 implemented: **desktop GUI fix** reported by the user — the **Obfuscate** button could not
+  be clicked after choosing a jar. `setBusy(false)` runs once in the constructor, when `input` is
+  still `null`, so `runButton.setEnabled(!busy && input != null)` left the button disabled; nothing
+  enabled it again after `loadInput`, so only a completed run (which could not start) would have.
+  `loadInput` now calls `setBusy(false)` and sets the status bar to `Ready - press Obfuscate`.
+  Version 0.3.2 everywhere, Android versionCode 15. Next: Yarn (0.3.3).
 - 0.3.1+exe: **Windows launchers**. `tools/build-exe.sh` builds `dist/elitejar.exe` (console:
   CLI output visible in `cmd`, GUI on double-click) and `dist/elitejar-gui.exe` (GUI subsystem,
   no console window) from `cli/build/libs/elitejar.jar` with Launch4j 3.50, wrapping the jar
@@ -348,3 +354,9 @@ elitejar/
   resource 0.3.1 and `minVersion` 1.8.0. Verified on Linux: valid PE32, subsystem 3 / 2, and the
   embedded jar is byte-identical to `elitejar.jar` (693 entries, `Main-Class` intact). Not run on
   Windows. Both exes uploaded to the v0.3.1 release.
+- 2026-12-05 — 0.3.2: desktop GUI bug reported by the user ("nie moge kliknac obfuscate"). The
+  **Obfuscate** button stayed disabled after a jar was chosen: the constructor's single
+  `setBusy(false)` ran while `input` was still `null`, so `runButton.setEnabled(!busy && input != null)`
+  switched it off, and nothing re-enabled it in `loadInput`. `loadInput` now calls `setBusy(false)`
+  and sets the status bar to `Ready - press Obfuscate`. 43/43 tests pass, jar and both exes built
+  from the fixed sources, APK versionCode 15, tag + release v0.3.2. Yarn moved to 0.3.3.

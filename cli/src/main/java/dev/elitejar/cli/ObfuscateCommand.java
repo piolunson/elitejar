@@ -21,7 +21,7 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.3.1",
+        version = "elitejar 0.3.2",
         description = "JAR obfuscator (class, method, field and enum constant renaming, "
                 + "string/math encryption, junk code) for Fabric mods.",
         sortOptions = false
