@@ -58,6 +58,7 @@ instead of using ProGuard/R8.
 | D38 | Math encryption gets an optional **PIN mode** | 2026-12-04 | `--math-pin <code>` / PIN card in both GUIs; operands come from `mega(a, b, c)` (a = digits of the number, b = class file length, c = class files in the project) mixed with the code; empty = old seed-only behaviour, same code + jar = same output |
 | D44 | 0.3.0 is **enum constant encryption** (stage 9) | 2026-12-04 | `EnumLayer`: off (default), safe (constants of renamed enums only), full (kept enums too); constant fields get opaque names and every jar reference is remapped |
 | D46 | Windows gets **`.exe` launchers** next to the jar | 2026-12-05 | Launch4j 3.50 wraps the same fat jar; `elitejar.exe` is a console build (CLI + GUI on double-click), `elitejar-gui.exe` a GUI build without a console window; `tools/build-exe.sh` rebuilds both, so the exe is not committed |
+| D47 | 0.3.3 is **Yarn (Tiny v2) mappings** | 2026-12-05 | `--yarn` loads the Yarn `-v2` jar or a bare `mappings.tiny`; a mapped class and its declared members always keep their names (any namespace matches, so official/intermediary/named jars work), the readable `named` names go into `mapping.txt`; no hierarchy is assumed, so renaming behaviour is unchanged |
 | D45 | The enum stage **never changes runtime names** | 2026-12-04 | the name strings and generated `values()`/`valueOf()` stay untouched, so `name()`, `ordinal()`, serialization and configs keep working; reflection on a constant field uses `--keep-members` |
 
 ## Keep strategy (consequence of D17)
@@ -286,6 +287,15 @@ elitejar/
   enabled it again after `loadInput`, so only a completed run (which could not start) would have.
   `loadInput` now calls `setBusy(false)` and sets the status bar to `Ready - press Obfuscate`.
   Version 0.3.2 everywhere, Android versionCode 15. Next: Yarn (0.3.3).
+- 0.3.3 implemented: **Yarn (Tiny v2) mappings**. New `TinyMappings` reader (`.tiny` file or any
+  jar with `mappings/mappings.tiny`; all namespaces kept, `named` used for display). `--yarn` in
+  the CLI, a Yarn file row with **Browse** under Advanced in the desktop GUI (path remembered in
+  preferences), and a **Pick Yarn mappings** button in the Android app (file copied into the
+  cache, summary logged). A class or member the mappings declare is never renamed — even when a
+  shaded copy sits outside `net/minecraft/` or a `--rename` glob matches it — and `mapping.txt`
+  gets a `# elitejar mapping` header, the mappings source and the readable names. Tiny v1 and
+  non-Tiny files stop the run with a clear error. 6 new tests (49 total). Version 0.3.3, Android
+  versionCode 16. Next: retrace CLI.
 - 0.3.1+exe: **Windows launchers**. `tools/build-exe.sh` builds `dist/elitejar.exe` (console:
   CLI output visible in `cmd`, GUI on double-click) and `dist/elitejar-gui.exe` (GUI subsystem,
   no console window) from `cli/build/libs/elitejar.jar` with Launch4j 3.50, wrapping the jar

@@ -124,6 +124,7 @@ public final class GuiMain {
         private final JLabel modDetails = new JLabel(" ");
         private final JLabel outputLabel = new JLabel(" ");
         private final JTextField seedField = new JTextField("0", 8);
+        private final JTextField yarnField = new JTextField(24);
         private final JCheckBox autodetectBox =
                 new JCheckBox("Autodetect keep rules from mod metadata", true);
         private final JCheckBox dryRunBox = new JCheckBox("Dry run (write nothing)");
@@ -216,7 +217,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.3.2");
+            super("\u03B5lit\u03B5j\u03B1r 0.3.3");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -286,7 +287,7 @@ public final class GuiMain {
             addLeft(body, brand, 0);
 
             JLabel tagline = new JLabel("Class + member + string + math + junk obfuscator for Fabric "
-                    + "mods \u00B7 0.3.2");
+                    + "mods \u00B7 0.3.3");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -764,6 +765,22 @@ public final class GuiMain {
             advancedPanel.add(Box.createVerticalStrut(4));
             advancedPanel.add(dryRunBox);
             advancedPanel.add(Box.createVerticalStrut(6));
+
+            JPanel yarnRow = new JPanel();
+            yarnRow.setLayout(new BoxLayout(yarnRow, BoxLayout.X_AXIS));
+            yarnRow.add(new JLabel("Yarn mappings "));
+            yarnField.setToolTipText("Optional: a Yarn -v2 jar or a mappings.tiny file. "
+                    + "Minecraft classes and members the mappings know keep their names.");
+            yarnRow.add(yarnField);
+            yarnRow.add(Box.createHorizontalStrut(8));
+            JButton yarnBrowse = new JButton("Browse\u2026");
+            yarnBrowse.addActionListener(event -> chooseYarn());
+            yarnRow.add(yarnBrowse);
+            yarnRow.add(Box.createHorizontalGlue());
+            yarnRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+            advancedPanel.add(yarnRow);
+            advancedPanel.add(Box.createVerticalStrut(6));
+
             advancedPanel.add(titled("Keep - globs or class names that must keep their names",
                     keepArea, 96));
             advancedPanel.add(titled("Rename - globs of classes to rename anyway",
@@ -1017,6 +1034,15 @@ public final class GuiMain {
             }
         }
 
+        private void chooseYarn() {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setFileFilter(new FileNameExtensionFilter(
+                    "Yarn mappings (.jar, .tiny)", "jar", "tiny"));
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                yarnField.setText(chooser.getSelectedFile().getAbsolutePath());
+            }
+        }
+
         private void loadInput(Path file) {
             if (file == null || !Files.isRegularFile(file)) {
                 return;
@@ -1170,6 +1196,8 @@ public final class GuiMain {
             options.keepPatterns.addAll(textLines(keepArea.getText()));
             options.renamePatterns.addAll(textLines(renameArea.getText()));
             options.keepMemberPatterns.addAll(textLines(keepMembersArea.getText()));
+            String yarnPath = yarnField.getText().trim();
+            options.yarn = yarnPath.isEmpty() ? null : Paths.get(yarnPath);
 
             savePrefs();
             resultPanel.setVisible(false);
@@ -1395,6 +1423,7 @@ public final class GuiMain {
                 return;
             }
             seedField.setText(prefs.get("seed", "0"));
+            yarnField.setText(prefs.get("yarn", ""));
             int layer = prefs.getInt("layer", 1);
             if (layer == 0) {
                 layerOff.setSelected(true);
@@ -1504,6 +1533,7 @@ public final class GuiMain {
                 return;
             }
             prefs.put("seed", seedField.getText().trim());
+            prefs.put("yarn", yarnField.getText().trim());
             prefs.putInt("layer", selectedLayer().id());
             prefs.putInt("strings", selectedStrings().id());
             prefs.putInt("stringKey", keyModeBox.getSelectedIndex());

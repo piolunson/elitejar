@@ -64,6 +64,7 @@ import dev.elitejar.core.ModProfile;
 import dev.elitejar.core.ObfuscationResult;
 import dev.elitejar.core.Obfuscator;
 import dev.elitejar.core.ObfuscatorOptions;
+import dev.elitejar.core.TinyMappings;
 import dev.elitejar.core.StringLayer;
 
 public final class MainActivity extends Activity {
@@ -95,6 +96,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_OUTPUT_DIR = 2;
     private static final int REQUEST_SAVE_JAR = 3;
     private static final int REQUEST_SAVE_MAPPING = 4;
+    private static final int REQUEST_YARN = 5;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -139,6 +141,7 @@ public final class MainActivity extends Activity {
     private EditText keep;
     private EditText rename;
     private EditText keepMembers;
+    private TextView yarnValue;
     private CheckBox autodetect;
     private CheckBox dryRun;
     private CheckBox mathPinBox;
@@ -158,6 +161,7 @@ public final class MainActivity extends Activity {
     private TextView fontPercentLabel;
 
     private File inputJar;
+    private File yarnFile;
     private Uri outputTree;
     private boolean busy;
 
@@ -609,6 +613,15 @@ public final class MainActivity extends Activity {
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2);
         advancedPanel.addView(keepMembers, spaced(dp(6)));
 
+        advancedPanel.addView(fieldLabel("Yarn mappings - a Yarn -v2 jar or mappings.tiny"));
+        yarnValue = text("No mappings", 13f, mutedColor);
+        yarnValue.setTextIsSelectable(true);
+        advancedPanel.addView(yarnValue, spaced(dp(2)));
+        Button pickYarn = button("Pick Yarn mappings", false);
+        pickYarn.setTextSize(13f * fontScale);
+        pickYarn.setOnClickListener(v -> pickYarn());
+        advancedPanel.addView(pickYarn, spaced(dp(6)));
+
         card.addView(advancedPanel);
         return card;
     }
@@ -886,6 +899,8 @@ public final class MainActivity extends Activity {
         state.fields = selectedFieldsIndex();
         state.enums = selectedEnumsIndex();
         state.keepMembers = keepMembers == null ? "" : keepMembers.getText().toString();
+        state.yarnPicked = yarnFile != null;
+        state.yarn = yarnValue == null ? "" : yarnValue.getText().toString();
         state.status = status == null ? "Pick a mod jar to start" : status.getText().toString();
         state.log = log == null ? "" : log.getText().toString();
         state.result = resultMessage == null ? "" : resultMessage.getText().toString();
@@ -931,6 +946,13 @@ public final class MainActivity extends Activity {
         if (keepMembers != null) {
             keepMembers.setText(state.keepMembers);
         }
+        if (yarnValue != null) {
+            File cachedYarn = new File(getCacheDir(), "yarn.mappings");
+            yarnFile = state.yarnPicked && cachedYarn.isFile() ? cachedYarn : null;
+            yarnValue.setText(yarnFile == null || state.yarn.isEmpty()
+                    ? "No mappings" : state.yarn);
+            yarnValue.setTextColor(yarnFile == null ? mutedColor : textColor);
+        }
         if (mathPinBox != null) {
             mathPinBox.setChecked(state.mathPin);
         }
@@ -970,6 +992,8 @@ public final class MainActivity extends Activity {
         int fields;
         int enums;
         String keepMembers;
+        boolean yarnPicked;
+        String yarn;
         String status;
         String log;
         String result;
@@ -1152,6 +1176,44 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void pickYarn() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/java-archive",
+                "application/x-java-archive",
+                "application/zip",
+                "application/octet-stream",
+                "text/plain"});
+        try {
+            startActivityForResult(intent, REQUEST_YARN);
+        } catch (Exception e) {
+            appendLog("no file browser available: " + e.getMessage());
+        }
+    }
+
+    private void handleYarn(Uri uri) {
+        String name = displayName(uri);
+        worker.execute(() -> {
+            try {
+                File target = new File(getCacheDir(), "yarn.mappings");
+                copy(uri, target);
+                TinyMappings mappings = TinyMappings.load(target.toPath());
+                ui.post(() -> {
+                    yarnFile = target;
+                    yarnValue.setText(name + " \u00B7 " + mappings.classCount() + " classes");
+                    yarnValue.setTextColor(textColor);
+                    appendLog("yarn: " + name + " \u00B7 " + mappings.classCount()
+                            + " classes, " + mappings.methodCount() + " methods, "
+                            + mappings.fieldCount() + " fields");
+                });
+            } catch (Exception e) {
+                ui.post(() -> appendLog("yarn: " + e.getMessage()));
+            }
+        });
+    }
+
     private void pickOutputFolder() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -1173,6 +1235,8 @@ public final class MainActivity extends Activity {
         Uri uri = data.getData();
         if (requestCode == REQUEST_INPUT) {
             handleInput(uri);
+        } else if (requestCode == REQUEST_YARN) {
+            handleYarn(uri);
         } else if (requestCode == REQUEST_OUTPUT_DIR) {
             handleOutputFolder(uri);
         } else if (requestCode == REQUEST_SAVE_JAR) {
@@ -1300,6 +1364,7 @@ public final class MainActivity extends Activity {
         lines(keep).forEach(options.keepPatterns::add);
         lines(rename).forEach(options.renamePatterns::add);
         lines(keepMembers).forEach(options.keepMemberPatterns::add);
+        options.yarn = yarnFile == null ? null : yarnFile.toPath();
 
         savePrefs();
         hideResult();

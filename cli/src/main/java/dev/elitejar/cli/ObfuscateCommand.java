@@ -21,7 +21,7 @@ import java.util.concurrent.Callable;
 @Command(
         name = "elitejar",
         mixinStandardHelpOptions = true,
-        version = "elitejar 0.3.2",
+        version = "elitejar 0.3.3",
         description = "JAR obfuscator (class, method, field and enum constant renaming, "
                 + "string/math encryption, junk code) for Fabric mods.",
         sortOptions = false
@@ -109,6 +109,12 @@ public final class ObfuscateCommand implements Callable<Integer> {
                     + "name(), valueOf() and ordinal() keep working.")
     private String enums = "off";
 
+    @Option(names = "--yarn", paramLabel = "<yarn-v2.jar|mappings.tiny>",
+            description = "Yarn (Tiny v2) mappings: every class and member they know belongs "
+                    + "to Minecraft and keeps its name, and the readable name is noted in the "
+                    + "mapping file.")
+    private Path yarn;
+
     @Option(names = "--keep-members", paramLabel = "<owner#name>",
             description = "Keep a method or field name, e.g. com.example.Mod#setup (repeatable).")
     private List<String> keepMembers = new ArrayList<>();
@@ -171,6 +177,7 @@ public final class ObfuscateCommand implements Callable<Integer> {
         options.fields = fieldLayer;
         options.enums = enumLayer;
         options.keepMemberPatterns.addAll(keepMembers);
+        options.yarn = yarn;
         options.seed = seed;
         options.dryRun = dryRun;
         options.verbose = verbose;

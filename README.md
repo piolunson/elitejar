@@ -2,7 +2,7 @@
 
 <img src="icon.png" alt="εlitεjαr icon" width="140">
 
-JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.3.2** — nine obfuscation
+JAR obfuscator for Minecraft mods (Fabric 1.21.11). Version **0.3.3** — nine obfuscation
 stages, a UI built around four tabs, and everything the loader needs left untouched.
 
 The shipped `elitejar.jar` is compiled for **Java 8** (class file version 52), so it runs on
@@ -59,6 +59,11 @@ with that same jar wrapped inside the exe.
   is kept. Every reference in the jar is rewritten together. The name strings, and with them
   `name()`, `valueOf()`, `ordinal()`, `values()` and enum serialization, stay untouched, so
   configs and protocols keep working; only reflection on a constant field needs `--keep-members`,
+- **Yarn mappings** (`--yarn yarn-1.21.11-v2.jar`, optional): reads Tiny v2 mappings — the Yarn
+  `-v2` jar or a bare `mappings.tiny` — and treats every class and member they declare as
+  Minecraft code, so a shaded copy keeps its name and its members; names are matched in every
+  namespace, so official, intermediary and Yarn-named jars are recognised alike. The readable
+  `named` name is written into the mapping file and the log. Without the flag nothing changes,
 - `--keep-members owner#name` keeps one method, field or enum constant by name when reflection
   or a public API needs it,
 - **old class files stay safe**: stages 5 and 6 skip any class file older than version 49
@@ -111,6 +116,7 @@ java -jar elitejar.jar -file mod.jar --junk insane --strings off
 java -jar elitejar.jar -file mod.jar --methods full --fields full
 java -jar elitejar.jar -file mod.jar --methods safe --keep-members com.example.Mod#setup
 java -jar elitejar.jar -file mod.jar --enums full --fields full
+java -jar elitejar.jar -file mod.jar --yarn yarn-1.21.11-v2.jar
 java -jar elitejar.jar -file mod.jar -o mod-out.jar -m mapping.txt --dry-run -v
 java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 ```
@@ -133,6 +139,7 @@ java -jar elitejar.jar -file mod.jar --keep "com.example.api.*" --seed 42
 | `--methods <off\|safe\|full>` | method renaming (default `off`): `safe` = private only, `full` = hierarchy-aware |
 | `--fields <off\|safe\|full>` | field renaming (default `off`): `safe` = private only, `full` = renamed classes |
 | `--enums <off\|safe\|full>` | enum constant encryption (default `off`): `safe` = renamed enums only, `full` = every enum; `name()`/`valueOf()` stay valid |
+| `--yarn <yarn-v2.jar\|mappings.tiny>` | Yarn (Tiny v2) mappings: classes and members they declare keep their names, readable names are noted in `mapping.txt` |
 | `--keep-members <owner#name>` | keep a method, field or enum constant name (repeatable) |
 | `--seed <n>` | name and key seed (same seed = same output) |
 | `--dry-run` | print the plan, write nothing |
@@ -146,8 +153,9 @@ Double-click `elitejar.jar` (or run it with no arguments) to open the window. Fo
   detected (loader, name, version, class/entrypoint/mixin counts) and where the output will go.
   Pick a class layer, a string strength, a key mode, the number of files per decryptor, a math
   strength (with an optional PIN), a junk strength, and the method/field/enum naming strength,
-  then press **Obfuscate**. Seed, autodetect, dry-run, the keep/rename globs and the member keeps sit
-  under **Advanced**. The Result card opens the output folder or copies the mapping path.
+  then press **Obfuscate**. Seed, autodetect, dry-run, the keep/rename globs, the member keeps and
+  the optional **Yarn mappings** file sit under **Advanced**. The Result card opens the output
+  folder or copies the mapping path.
 - **Logs** — every decision with the full run log, copy and clear buttons and auto-scroll.
 - **Themes** — colour pickers for background, cards, text and accent, font family and size, plus
   Light/Dark/Slate presets. Changes apply immediately and are remembered.
@@ -196,7 +204,12 @@ page in three languages. Everything is remembered between starts.
 - 0.3.2 — the desktop GUI enables **Obfuscate** as soon as a jar is loaded (it stayed
   disabled until the first run, so the button could not be pressed at all), and the status bar
   says `Ready - press Obfuscate` ✅
-- 0.3.3 — Yarn support
+- 0.3.3 — Yarn (Tiny v2) mappings: `--yarn` in the CLI and a **Yarn mappings** picker under
+  Advanced in both GUIs. Every class and member the mappings declare is treated as Minecraft
+  code and keeps its name — including a shaded copy under an unusual package — in all
+  namespaces (official, intermediary, named). The mapping file gains a `# yarn` header and the
+  readable `named` names, the log summarises what was recognised, and a Tiny v1 or non-Tiny
+  file stops the run with a clear message ✅
 - later — retrace CLI
 
 Every update gets its own tag and GitHub release with `elitejar.jar` and the APK.

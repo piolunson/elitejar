@@ -25,6 +25,13 @@ public final class ObfuscatorOptions {
     public Path output;
     public Path mappingFile;
 
+    /**
+     * Optional Tiny v2 mappings (a Yarn {@code -v2} jar or a {@code .tiny} file). Classes and
+     * members the mappings know belong to Minecraft, not to the mod, so they are never renamed;
+     * the readable {@code named} name is noted in the mapping file.
+     */
+    public Path yarn;
+
     /** Globs of classes that keep their original names. */
     public final List<String> keepPatterns = new ArrayList<>();
 

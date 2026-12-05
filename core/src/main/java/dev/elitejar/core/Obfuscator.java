@@ -58,6 +58,7 @@ public final class Obfuscator {
         if (classIndex.isEmpty()) {
             throw new IllegalArgumentException("no classes in jar: " + opts.input);
         }
+        TinyMappings yarn = opts.yarn == null ? null : TinyMappings.load(opts.yarn);
 
         KeepDetector.Scan scan = opts.autodetect
                 ? KeepDetector.scan(entries)
@@ -69,12 +70,31 @@ public final class Obfuscator {
         names.sort(Comparator.naturalOrder());
 
         Set<String> kept = new LinkedHashSet<>();
+        List<String> yarnNotes = new ArrayList<>();
         Map<String, String> reasons = new LinkedHashMap<>();
         for (String name : names) {
-            String reason = decideKeep(name, opts, scan.kept(), warnings);
+            String reason = decideKeep(name, opts, scan.kept(), warnings, yarn);
             if (reason != null) {
                 kept.add(name);
                 reasons.put(name, reason);
+            }
+        }
+        if (yarn != null) {
+            int recognised = 0;
+            for (String name : names) {
+                if (yarn.knows(name)) {
+                    recognised++;
+                }
+            }
+            opts.log.accept("yarn: " + yarn.classCount() + " classes, " + yarn.methodCount()
+                    + " methods, " + yarn.fieldCount() + " fields from " + yarn.source()
+                    + " \u00B7 " + join(yarn.namespaces()) + " \u00B7 " + recognised
+                    + " jar classes recognised");
+            for (String name : names) {
+                String named = yarn.namedClass(name);
+                if (named != null && !named.equals(ClassNames.dotted(name))) {
+                    yarnNotes.add("# yarn " + ClassNames.dotted(name) + " -> " + named);
+                }
             }
         }
 
@@ -149,7 +169,7 @@ public final class Obfuscator {
         MemberLayer fieldLayer = opts.fields != null ? opts.fields : MemberLayer.OFF;
         EnumLayer enumLayer = opts.enums != null ? opts.enums : EnumLayer.OFF;
         MemberRenamer.Result members = MemberRenamer.run(entries, kept, opts,
-                methodLayer, fieldLayer, enumLayer);
+                methodLayer, fieldLayer, enumLayer, yarn);
         if (methodLayer != MemberLayer.OFF || fieldLayer != MemberLayer.OFF) {
             opts.log.accept("members: " + members.methods().size() + " methods, "
                     + members.fields().size() + " fields renamed \u00B7 methods: "
@@ -212,7 +232,7 @@ public final class Obfuscator {
             opts.log.accept("dry-run: plan ready, nothing written");
         } else {
             writeJar(output, rewritten);
-            writeMapping(mappingFile, mapping, members);
+            writeMapping(mappingFile, mapping, members, yarn, yarnNotes);
             opts.log.accept("written:  " + output);
             opts.log.accept("mapping:  " + mappingFile);
         }
@@ -237,8 +257,17 @@ public final class Obfuscator {
     }
 
     private static String decideKeep(String name, ObfuscatorOptions opts,
-                                     Map<String, String> detected, List<String> warnings) {
+                                     Map<String, String> detected, List<String> warnings,
+                                     TinyMappings yarn) {
         boolean forcedRename = GlobMatcher.matchesAny(opts.renamePatterns, name);
+        if (yarn != null && yarn.knows(name)) {
+            if (forcedRename) {
+                warnings.add("--rename ignored for a class in the mappings: "
+                        + ClassNames.dotted(name));
+            }
+            String named = yarn.namedClass(name);
+            return named == null ? "yarn mapping" : "yarn mapping " + named;
+        }
         if (isProtected(name, opts.protectedPrefixes)) {
             if (forcedRename) {
                 warnings.add("--rename ignored for protected class " + ClassNames.dotted(name));
@@ -360,16 +389,33 @@ public final class Obfuscator {
     }
 
     private static void writeMapping(Path target, Map<String, String> mapping,
-                                     MemberRenamer.Result members) throws IOException {
+                                     MemberRenamer.Result members, TinyMappings yarn,
+                                     List<String> yarnNotes) throws IOException {
         createParent(target);
         List<String> classes = new ArrayList<>(mapping.keySet());
         classes.sort(Comparator.naturalOrder());
         List<String> lines = new ArrayList<>();
+        lines.add("# elitejar mapping");
+        if (yarn != null) {
+            lines.add("# yarn: " + yarn.source() + " (" + join(yarn.namespaces()) + ")");
+            lines.addAll(yarnNotes);
+        }
         for (String name : classes) {
             lines.add(ClassNames.dotted(name) + " -> " + ClassNames.dotted(mapping.get(name)));
             lines.addAll(members.memberLines(name));
         }
         Files.write(target, lines, StandardCharsets.UTF_8);
+    }
+
+    private static String join(List<String> values) {
+        StringBuilder text = new StringBuilder();
+        for (String value : values) {
+            if (text.length() > 0) {
+                text.append(", ");
+            }
+            text.append(value);
+        }
+        return text.toString();
     }
 
     private static void createParent(Path file) throws IOException {

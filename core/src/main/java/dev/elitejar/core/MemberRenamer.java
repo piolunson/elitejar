@@ -189,7 +189,7 @@ final class MemberRenamer {
 
     static Result run(Map<String, byte[]> entries, Set<String> keptClasses,
                       ObfuscatorOptions opts, MemberLayer methods, MemberLayer fields,
-                      EnumLayer enums) {
+                      EnumLayer enums, TinyMappings yarn) {
         MemberIndex index = MemberIndex.scan(entries);
         if (methods == MemberLayer.OFF && fields == MemberLayer.OFF && enums == EnumLayer.OFF) {
             return Result.empty(index);
@@ -197,18 +197,19 @@ final class MemberRenamer {
         Keeps keeps = scanKeeps(entries);
         Renames methodRenames = methods == MemberLayer.OFF
                 ? new Renames(Collections.<MemberRef, String>emptyMap(), 0)
-                : renameMethods(index, keptClasses, keeps, opts, methods);
+                : renameMethods(index, keptClasses, keeps, opts, methods, yarn);
         Map<MemberRef, String> fieldNames = new LinkedHashMap<>();
         int blocked = methodRenames.blocked();
         if (fields != MemberLayer.OFF) {
-            Renames fieldRenames = renameFields(index, keptClasses, keeps, opts, fields);
+            Renames fieldRenames = renameFields(index, keptClasses, keeps, opts, fields, yarn);
             fieldNames.putAll(fieldRenames.names());
             blocked += fieldRenames.blocked();
         }
         int enumCount = 0;
         int enumConstants = 0;
         if (enums != EnumLayer.OFF) {
-            EnumRenames enumRenames = renameEnumConstants(index, keptClasses, keeps, opts, enums);
+            EnumRenames enumRenames = renameEnumConstants(index, keptClasses, keeps, opts,
+                    enums, yarn);
             fieldNames.putAll(enumRenames.names());
             enumCount = enumRenames.enums();
             enumConstants = enumRenames.constants();
@@ -220,7 +221,8 @@ final class MemberRenamer {
     // --------------------------------------------------------------- methods
 
     private static Renames renameMethods(MemberIndex index, Set<String> keptClasses, Keeps keeps,
-                                         ObfuscatorOptions opts, MemberLayer layer) {
+                                         ObfuscatorOptions opts, MemberLayer layer,
+                                         TinyMappings yarn) {
         List<MemberIndex.ClassModel> models = new ArrayList<>(index.classes().values());
         Map<MemberRef, Boolean> candidates = new LinkedHashMap<>();
         Map<String, Set<String>> originalNames = new HashMap<>();
@@ -233,7 +235,7 @@ final class MemberRenamer {
                 }
                 MemberRef ref = new MemberRef(model.name(), method.name(), method.descriptor());
                 candidates.putIfAbsent(ref, eligible && methodCandidate(model, method, index,
-                        keptClasses, keeps, opts, layer));
+                        keptClasses, keeps, opts, layer, yarn));
                 originalNames.computeIfAbsent(method.descriptor(), key -> new HashSet<>())
                         .add(method.name());
             }
@@ -290,12 +292,16 @@ final class MemberRenamer {
     private static boolean methodCandidate(MemberIndex.ClassModel owner,
                                            MemberIndex.MethodModel method, MemberIndex index,
                                            Set<String> keptClasses, Keeps keeps,
-                                           ObfuscatorOptions opts, MemberLayer layer) {
+                                           ObfuscatorOptions opts, MemberLayer layer,
+                                           TinyMappings yarn) {
         int access = method.access();
         if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE | Opcodes.ACC_BRIDGE)) != 0) {
             return false;
         }
         if (method.name().startsWith("<") || PROTECTED_METHODS.contains(method.name())) {
+            return false;
+        }
+        if (yarn != null && yarn.knowsMethod(owner.name(), method.name(), method.descriptor())) {
             return false;
         }
         if (method.annotations().contains("Ljava/lang/Override;") || risky(method.annotations())) {
@@ -326,7 +332,8 @@ final class MemberRenamer {
     // ---------------------------------------------------------------- fields
 
     private static Renames renameFields(MemberIndex index, Set<String> keptClasses, Keeps keeps,
-                                        ObfuscatorOptions opts, MemberLayer layer) {
+                                        ObfuscatorOptions opts, MemberLayer layer,
+                                        TinyMappings yarn) {
         List<MemberIndex.ClassModel> models = new ArrayList<>(index.classes().values());
         Map<String, Set<String>> originalNames = new HashMap<>();
         for (MemberIndex.ClassModel model : models) {
@@ -342,7 +349,8 @@ final class MemberRenamer {
         for (MemberIndex.ClassModel model : models) {
             boolean eligible = eligibleClass(model, opts);
             for (MemberIndex.FieldModel field : model.fields()) {
-                if (!eligible || !fieldCandidate(model, field, keptClasses, keeps, opts, layer)) {
+                if (!eligible || !fieldCandidate(model, field, keptClasses, keeps, opts, layer,
+                        yarn)) {
                     continue;
                 }
                 MemberRef ref = new MemberRef(model.name(), field.name(), field.descriptor());
@@ -354,10 +362,14 @@ final class MemberRenamer {
 
     private static boolean fieldCandidate(MemberIndex.ClassModel owner,
                                           MemberIndex.FieldModel field, Set<String> keptClasses,
-                                          Keeps keeps, ObfuscatorOptions opts, MemberLayer layer) {
+                                          Keeps keeps, ObfuscatorOptions opts, MemberLayer layer,
+                                          TinyMappings yarn) {
         int access = field.access();
         if (PROTECTED_FIELDS.contains(field.name())
                 || field.name().startsWith("this$") || field.name().startsWith("val$")) {
+            return false;
+        }
+        if (yarn != null && yarn.knowsField(owner.name(), field.name(), field.descriptor())) {
             return false;
         }
         if ((access & Opcodes.ACC_ENUM) != 0) {
@@ -393,7 +405,7 @@ final class MemberRenamer {
      */
     private static EnumRenames renameEnumConstants(MemberIndex index, Set<String> keptClasses,
                                                    Keeps keeps, ObfuscatorOptions opts,
-                                                   EnumLayer layer) {
+                                                   EnumLayer layer, TinyMappings yarn) {
         List<MemberIndex.ClassModel> models = new ArrayList<>(index.classes().values());
         models.sort(Comparator.comparing(MemberIndex.ClassModel::name));
         Map<MemberRef, String> names = new LinkedHashMap<>();
@@ -423,6 +435,8 @@ final class MemberRenamer {
             for (MemberIndex.FieldModel field : constants) {
                 MemberRef ref = new MemberRef(model.name(), field.name(), field.descriptor());
                 if (keeps.fields().contains(ref)
+                        || (yarn != null && yarn.knowsField(model.name(), field.name(),
+                        field.descriptor()))
                         || risky(field.annotations())
                         || GlobMatcher.matchesAny(opts.keepMemberPatterns,
                         ClassNames.dotted(model.name()) + "#" + field.name())) {
