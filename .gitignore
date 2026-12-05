@@ -4,6 +4,8 @@ out/
 *.mapping.txt
 *.apk
 *.class
+*.exe
+dist/
 .idea/
 *.iml
 .DS_Store

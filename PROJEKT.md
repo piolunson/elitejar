@@ -57,6 +57,7 @@ instead of using ProGuard/R8.
 | D43 | `--keep-members owner#name` | 2026-12-04 | escape hatch for reflection, serialization and public API; metadata and access widener members are kept automatically |
 | D38 | Math encryption gets an optional **PIN mode** | 2026-12-04 | `--math-pin <code>` / PIN card in both GUIs; operands come from `mega(a, b, c)` (a = digits of the number, b = class file length, c = class files in the project) mixed with the code; empty = old seed-only behaviour, same code + jar = same output |
 | D44 | 0.3.0 is **enum constant encryption** (stage 9) | 2026-12-04 | `EnumLayer`: off (default), safe (constants of renamed enums only), full (kept enums too); constant fields get opaque names and every jar reference is remapped |
+| D46 | Windows gets **`.exe` launchers** next to the jar | 2026-12-05 | Launch4j 3.50 wraps the same fat jar; `elitejar.exe` is a console build (CLI + GUI on double-click), `elitejar-gui.exe` a GUI build without a console window; `tools/build-exe.sh` rebuilds both, so the exe is not committed |
 | D45 | The enum stage **never changes runtime names** | 2026-12-04 | the name strings and generated `values()`/`valueOf()` stay untouched, so `name()`, `ordinal()`, serialization and configs keep working; reflection on a constant field uses `--keep-members` |
 
 ## Keep strategy (consequence of D17)
@@ -279,6 +280,11 @@ elitejar/
   and `List.of`/`Set.of`/`Map.of`/`List.copyOf`/`isBlank`/`lines`/`Path.of`/`readAllBytes`
   were replaced with Java 8 equivalents. `android` keeps Java 17 sources; the tests keep
   building at release 17. Next: Yarn (0.3.2).
+- 0.3.1+exe: **Windows launchers**. `tools/build-exe.sh` builds `dist/elitejar.exe` (console:
+  CLI output visible in `cmd`, GUI on double-click) and `dist/elitejar-gui.exe` (GUI subsystem,
+  no console window) from `cli/build/libs/elitejar.jar` with Launch4j 3.50, wrapping the jar
+  inside the exe. Icon `tools/windows/elitejar.ico` (16-256 px) generated from `icon.png`,
+  version resource 0.3.1, minimum JRE 1.8. Both exes added to the v0.3.1 release.
 
 ## Log
 
@@ -335,3 +341,10 @@ elitejar/
   (class file 65 vs 52), reported by the user on Windows. Core, CLI and desktop GUI now
   target Java 8: records, switch expressions, pattern matching and Java 9+ APIs replaced with
   Java 8 equivalents across those modules. Tag + release v0.3.1. Yarn moved to 0.3.2.
+- 2026-12-05 — 0.3.1 (release update): the release had no Windows executable. `tools/build-exe.sh`
+  now produces two Launch4j launchers from the fat jar — `elitejar.exe` (console subsystem: the
+  CLI prints in `cmd`, no arguments opens the GUI) and `elitejar-gui.exe` (GUI subsystem, no
+  console window) — with the jar wrapped inside, icon `tools/windows/elitejar.ico`, version
+  resource 0.3.1 and `minVersion` 1.8.0. Verified on Linux: valid PE32, subsystem 3 / 2, and the
+  embedded jar is byte-identical to `elitejar.jar` (693 entries, `Main-Class` intact). Not run on
+  Windows. Both exes uploaded to the v0.3.1 release.

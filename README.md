@@ -7,6 +7,8 @@ stages, a UI built around four tabs, and everything the loader needs left untouc
 
 The shipped `elitejar.jar` is compiled for **Java 8** (class file version 52), so it runs on
 any JRE 8 or newer — including the Java 8 that a default Windows install puts on the PATH.
+Each release also ships ready-made Windows launchers, `elitejar.exe` and `elitejar-gui.exe`,
+with that same jar wrapped inside the exe.
 
 ## What it does
 
@@ -76,6 +78,27 @@ export JAVA_HOME=~/.toolchain/jdk-21*
 ```
 
 Output: `cli/build/libs/elitejar.jar`. You can also use `./gradlew build`.
+
+## Windows `.exe`
+
+Every release includes two Windows launchers built with Launch4j. The jar is wrapped inside the
+exe, so a single file is enough — no separate `elitejar.jar` next to it:
+
+- `elitejar.exe` — console build. `elitejar.exe -file mod.jar ...` in `cmd` prints the same log
+  the jar does; starting it with no arguments opens the GUI (with a console window behind it),
+- `elitejar-gui.exe` — GUI build: double-click it and the window opens without a console.
+
+Both need a JRE 8 or newer (`%JAVA_HOME%` first, then `PATH`). The exe is not code-signed, so
+Windows SmartScreen may ask once — "More info" → "Run anyway".
+
+Rebuild them from the fat jar:
+
+```bash
+bash tools/build-exe.sh   # -> dist/elitejar.exe, dist/elitejar-gui.exe
+```
+
+The script downloads Launch4j 3.50 into `/tmp` on first use and takes the icon from
+`tools/windows/elitejar.ico`.
 
 ## CLI
 
