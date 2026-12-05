@@ -172,12 +172,21 @@ final class StringEncryptor {
     private static long keyBits(ObfuscatorOptions opts, KeyMode mode, int index,
                                 List<String> members, List<String> fileNames) {
         String category = members.isEmpty() ? "" : ClassNames.packageOf(members.get(0));
-        String material = switch (mode) {
-            case SEED -> "seed:" + opts.seed;
-            case CATEGORY -> "category:" + opts.seed + ":" + category;
-            case NAME -> "name:" + opts.seed + ":" + String.join("\n", fileNames);
-            default -> "separate:" + opts.seed + ":" + index;
-        };
+        String material;
+        switch (mode) {
+            case SEED:
+                material = "seed:" + opts.seed;
+                break;
+            case CATEGORY:
+                material = "category:" + opts.seed + ":" + category;
+                break;
+            case NAME:
+                material = "name:" + opts.seed + ":" + String.join("\n", fileNames);
+                break;
+            default:
+                material = "separate:" + opts.seed + ":" + index;
+                break;
+        }
         return firstLong(sha256(material));
     }
 
@@ -196,11 +205,18 @@ final class StringEncryptor {
         byte[] bytes = new byte[length * 2];
         for (int i = 0; i < length; i++) {
             int c = layer == StringLayer.INSANE ? chars[length - 1 - i] : chars[i];
-            int v = switch (layer) {
-                case LIGHT -> c ^ key;
-                case STRONG -> (c ^ key) - i * mult;
-                default -> (c + (i * 31 + key2)) ^ (key + i * mult);
-            };
+            int v;
+            switch (layer) {
+                case LIGHT:
+                    v = c ^ key;
+                    break;
+                case STRONG:
+                    v = (c ^ key) - i * mult;
+                    break;
+                default:
+                    v = (c + (i * 31 + key2)) ^ (key + i * mult);
+                    break;
+            }
             v &= 0xFFFF;
             bytes[i * 2] = (byte) (v >>> 8);
             bytes[i * 2 + 1] = (byte) v;
@@ -277,7 +293,8 @@ final class StringEncryptor {
 
         @Override
         public void visitLdcInsn(Object value) {
-            if (value instanceof String literal && !literal.isEmpty()) {
+            if (value instanceof String && !((String) value).isEmpty()) {
+                String literal = (String) value;
                 String payload = encode(literal, layer, key, mult);
                 if (payload != null) {
                     super.visitLdcInsn(payload);
@@ -308,9 +325,10 @@ final class StringEncryptor {
          * are appended through fresh local slots.
          */
         private boolean rewriteConcat(String descriptor, Object[] arguments) {
-            if (arguments.length < 1 || !(arguments[0] instanceof String recipe)) {
+            if (arguments.length < 1 || !(arguments[0] instanceof String)) {
                 return false;
             }
+            String recipe = (String) arguments[0];
             Type[] argumentTypes = Type.getArgumentTypes(descriptor);
             for (Type type : argumentTypes) {
                 if (appendDescriptor(type) == null) {
@@ -335,10 +353,10 @@ final class StringEncryptor {
                     parts.add(argumentIndex++);
                 } else if (ch == '\u0002') {
                     if (constantIndex >= arguments.length
-                            || !(arguments[constantIndex] instanceof String constant)) {
+                            || !(arguments[constantIndex] instanceof String)) {
                         return false;
                     }
-                    literal.append(constant);
+                    literal.append((String) arguments[constantIndex]);
                     constantIndex++;
                 } else {
                     literal.append(ch);
@@ -354,14 +372,19 @@ final class StringEncryptor {
             Map<String, String> encoded = new HashMap<>();
             int literalCount = 0;
             for (Object part : parts) {
-                if (part instanceof String value && !value.isEmpty()) {
-                    String payload = encode(value, layer, key, mult);
-                    if (payload == null) {
-                        return false;
-                    }
-                    encoded.put(value, payload);
-                    literalCount++;
+                if (!(part instanceof String)) {
+                    continue;
                 }
+                String value = (String) part;
+                if (value.isEmpty()) {
+                    continue;
+                }
+                String payload = encode(value, layer, key, mult);
+                if (payload == null) {
+                    return false;
+                }
+                encoded.put(value, payload);
+                literalCount++;
             }
             if (literalCount == 0) {
                 return false;
@@ -383,7 +406,8 @@ final class StringEncryptor {
             super.visitMethodInsn(Opcodes.INVOKESPECIAL, BUILDER, "<init>", "()V", false);
 
             for (Object part : parts) {
-                if (part instanceof String value) {
+                if (part instanceof String) {
+                    String value = (String) part;
                     if (value.isEmpty()) {
                         continue;
                     }
@@ -407,19 +431,30 @@ final class StringEncryptor {
         }
 
         private static String appendDescriptor(Type type) {
-            return switch (type.getSort()) {
-                case Type.BOOLEAN -> "(Z)Ljava/lang/StringBuilder;";
-                case Type.CHAR -> "(C)Ljava/lang/StringBuilder;";
-                case Type.BYTE, Type.SHORT, Type.INT -> "(I)Ljava/lang/StringBuilder;";
-                case Type.FLOAT -> "(F)Ljava/lang/StringBuilder;";
-                case Type.LONG -> "(J)Ljava/lang/StringBuilder;";
-                case Type.DOUBLE -> "(D)Ljava/lang/StringBuilder;";
-                case Type.ARRAY -> "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
-                case Type.OBJECT -> "Ljava/lang/String;".equals(type.getDescriptor())
-                        ? "(Ljava/lang/String;)Ljava/lang/StringBuilder;"
-                        : "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
-                default -> null;
-            };
+            switch (type.getSort()) {
+                case Type.BOOLEAN:
+                    return "(Z)Ljava/lang/StringBuilder;";
+                case Type.CHAR:
+                    return "(C)Ljava/lang/StringBuilder;";
+                case Type.BYTE:
+                case Type.SHORT:
+                case Type.INT:
+                    return "(I)Ljava/lang/StringBuilder;";
+                case Type.FLOAT:
+                    return "(F)Ljava/lang/StringBuilder;";
+                case Type.LONG:
+                    return "(J)Ljava/lang/StringBuilder;";
+                case Type.DOUBLE:
+                    return "(D)Ljava/lang/StringBuilder;";
+                case Type.ARRAY:
+                    return "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
+                case Type.OBJECT:
+                    return "Ljava/lang/String;".equals(type.getDescriptor())
+                            ? "(Ljava/lang/String;)Ljava/lang/StringBuilder;"
+                            : "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
+                default:
+                    return null;
+            }
         }
     }
 
@@ -500,19 +535,21 @@ final class StringEncryptor {
         mv.visitInsn(Opcodes.IOR);
 
         switch (layer) {
-            case LIGHT -> {
+            case LIGHT: {
                 mv.visitLdcInsn(key);
                 mv.visitInsn(Opcodes.IXOR);
+                break;
             }
-            case STRONG -> {
+            case STRONG: {
                 mv.visitLdcInsn(mult);
                 mv.visitVarInsn(Opcodes.ILOAD, 3);
                 mv.visitInsn(Opcodes.IMUL);
                 mv.visitInsn(Opcodes.IADD);
                 mv.visitLdcInsn(key);
                 mv.visitInsn(Opcodes.IXOR);
+                break;
             }
-            default -> {
+            default: {
                 mv.visitLdcInsn(key);
                 mv.visitVarInsn(Opcodes.ILOAD, 3);
                 mv.visitLdcInsn(mult);
@@ -525,6 +562,7 @@ final class StringEncryptor {
                 mv.visitLdcInsn(key2);
                 mv.visitInsn(Opcodes.IADD);
                 mv.visitInsn(Opcodes.ISUB);
+                break;
             }
         }
         mv.visitLdcInsn(0xFFFF);

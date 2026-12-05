@@ -2,6 +2,8 @@ package dev.elitejar.core;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -11,11 +13,13 @@ import java.util.function.Consumer;
 public final class ObfuscatorOptions {
 
     /** Packages we never rename. */
-    public static final List<String> DEFAULT_PROTECTED = List.of(
-            "java/", "javax/", "jdk/", "sun/", "com/sun/", "com/mojang/",
-            "net/minecraft/", "net/fabricmc/", "net/minecraftforge/", "net/neoforged/",
-            "org/spongepowered/", "org/apache/", "com/google/", "org/jetbrains/", "kotlin/"
-    );
+    public static final List<String> DEFAULT_PROTECTED = Collections.unmodifiableList(
+            Arrays.asList(
+                    "java/", "javax/", "jdk/", "sun/", "com/sun/", "com/mojang/",
+                    "net/minecraft/", "net/fabricmc/", "net/minecraftforge/", "net/neoforged/",
+                    "org/spongepowered/", "org/apache/", "com/google/", "org/jetbrains/",
+                    "kotlin/"
+            ));
 
     public Path input;
     public Path output;

@@ -46,13 +46,26 @@ public enum EnumLayer {
     /** Parses {@code off}, {@code safe} or {@code full} (and a few aliases). */
     public static EnumLayer fromId(String value) {
         String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        return switch (text) {
-            case "0", "off", "none" -> OFF;
-            case "1", "safe", "renamed", "light" -> SAFE;
-            case "2", "full", "all", "strong", "insane" -> FULL;
-            default -> throw new IllegalArgumentException(
-                    "unknown enum layer: " + value + " (use off, safe or full)");
-        };
+        switch (text) {
+            case "0":
+            case "off":
+            case "none":
+                return OFF;
+            case "1":
+            case "safe":
+            case "renamed":
+            case "light":
+                return SAFE;
+            case "2":
+            case "full":
+            case "all":
+            case "strong":
+            case "insane":
+                return FULL;
+            default:
+                throw new IllegalArgumentException(
+                        "unknown enum layer: " + value + " (use off, safe or full)");
+        }
     }
 
     @Override

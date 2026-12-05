@@ -3,6 +3,11 @@ plugins {
     application
 }
 
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(8)
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":desktop-gui"))

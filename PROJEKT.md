@@ -130,7 +130,9 @@ elitejar/
 - Module `android/` (AGP 8.7.3, compileSdk 35, minSdk 26) depends on `core` only; it is
   included in the build only when `ANDROID_HOME` / `ANDROID_SDK_ROOT` is set or
   `local.properties` exists, so desktop builds need no SDK.
-- `core` is compiled with `--release 17` so d8 accepts it; ASM still parses Java 21 input.
+- `core` is compiled with `--release 8` (class file 52): d8 accepts it, the desktop jar runs
+  on Java 8+, and ASM still parses Java 21 input. Sources therefore avoid records, switch
+  expressions, pattern matching and Java 9+ APIs; the tests stay on the toolchain JDK.
 - UI: Swift-free plain `Activity` built in code — pick jar (SAF), keep/rename lists, seed,
   autodetect and dry-run toggles, log; after a run it saves the jar then the mapping
   through `ACTION_CREATE_DOCUMENT`.
@@ -267,6 +269,16 @@ elitejar/
   so behaviour is preserved; only reflection on a constant field name needs a keep. Mapping
   lines use the normal `field NAME Lowner; -> new` format. 5 new tests (43 total), CLI `--enums`,
   stage 9 cards in the desktop GUI and Android app, trilingual help, docs. Next: Yarn (0.3.1).
+- 0.3.1 implemented: **Java 8 runtime target**. `java -jar elitejar.jar` on a Java 8 JVM used to
+  die with `UnsupportedClassVersionError` (class file 65), so `core`, `cli` and `desktop-gui`
+  now compile with `--release 8`. That required removing every language feature newer than
+  Java 8 from those modules: records became plain final classes with the same accessors
+  (`MemberRef`, `ObfuscationResult`, `MemberIndex` models, `KeepDetector.Scan`,
+  `ModProfile.Profile`, `MemberRenamer` tables, `Obfuscator.ClassEntry`), switch expressions and
+  arrow switch statements became classic `switch`, pattern-matching `instanceof` became casts,
+  and `List.of`/`Set.of`/`Map.of`/`List.copyOf`/`isBlank`/`lines`/`Path.of`/`readAllBytes`
+  were replaced with Java 8 equivalents. `android` keeps Java 17 sources; the tests keep
+  building at release 17. Next: Yarn (0.3.2).
 
 ## Log
 
@@ -319,3 +331,7 @@ elitejar/
   fields with all references remapped, runtime `name()`/`valueOf()`/`ordinal()` preserved,
   `--enums` in CLI, stage 9 cards on desktop and Android, 5 new tests (43 total), trilingual
   help, tag + release v0.3.0. Yarn moved to 0.3.1.
+- 2026-12-05 — 0.3.1: the shipped jar failed on Java 8 with `UnsupportedClassVersionError`
+  (class file 65 vs 52), reported by the user on Windows. Core, CLI and desktop GUI now
+  target Java 8: records, switch expressions, pattern matching and Java 9+ APIs replaced with
+  Java 8 equivalents across those modules. Tag + release v0.3.1. Yarn moved to 0.3.2.

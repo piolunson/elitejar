@@ -63,7 +63,9 @@ import java.awt.event.WindowEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -214,7 +216,7 @@ public final class GuiMain {
         private Preferences prefs;
 
         MainFrame() {
-            super("\u03B5lit\u03B5j\u03B1r 0.3.0");
+            super("\u03B5lit\u03B5j\u03B1r 0.3.1");
             loadPrefs();
             setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             addWindowListener(new WindowAdapter() {
@@ -284,7 +286,7 @@ public final class GuiMain {
             addLeft(body, brand, 0);
 
             JLabel tagline = new JLabel("Class + member + string + math + junk obfuscator for Fabric "
-                    + "mods \u00B7 0.3.0");
+                    + "mods \u00B7 0.3.1");
             tagline.putClientProperty(MUTED, Boolean.TRUE);
             addLeft(body, tagline, 12);
 
@@ -433,10 +435,10 @@ public final class GuiMain {
                     GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
             List<String> families = new ArrayList<>();
             if (available.length == 0) {
-                families.addAll(List.of(Font.SANS_SERIF, Font.SERIF, Font.MONOSPACED,
+                families.addAll(Arrays.asList(Font.SANS_SERIF, Font.SERIF, Font.MONOSPACED,
                         Font.DIALOG));
             } else {
-                families.addAll(List.of(available));
+                families.addAll(Arrays.asList(available));
             }
             if (!families.contains(fontFamily)) {
                 families.add(0, fontFamily);
@@ -547,7 +549,7 @@ public final class GuiMain {
                     BorderFactory.createLineBorder(new Color(0xE2E6EC)),
                     BorderFactory.createTitledBorder("Stages 1-3 \u00B7 class encryption")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(layerOff, layer1, layer2)) {
+            for (JRadioButton radio : Arrays.asList(layerOff, layer1, layer2)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -563,7 +565,8 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 4 \u00B7 string encryption")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(stringOff, stringLight, stringStrong, stringInsane)) {
+            for (JRadioButton radio : Arrays.asList(stringOff, stringLight, stringStrong,
+                    stringInsane)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -602,7 +605,7 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 5 \u00B7 math encryption")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(mathOff, mathLight, mathStrong, mathInsane)) {
+            for (JRadioButton radio : Arrays.asList(mathOff, mathLight, mathStrong, mathInsane)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -642,7 +645,7 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 6 \u00B7 junk code")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(junkOff, junkLight, junkStrong, junkInsane)) {
+            for (JRadioButton radio : Arrays.asList(junkOff, junkLight, junkStrong, junkInsane)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -663,7 +666,7 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 7 \u00B7 method names")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(methodOff, methodSafe, methodFull)) {
+            for (JRadioButton radio : Arrays.asList(methodOff, methodSafe, methodFull)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -684,7 +687,7 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 8 \u00B7 field names")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(fieldOff, fieldSafe, fieldFull)) {
+            for (JRadioButton radio : Arrays.asList(fieldOff, fieldSafe, fieldFull)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -705,7 +708,7 @@ public final class GuiMain {
                     BorderFactory.createTitledBorder(
                             "Stage 9 \u00B7 enum constants")));
             ButtonGroup group = new ButtonGroup();
-            for (JRadioButton radio : List.of(enumOff, enumSafe, enumFull)) {
+            for (JRadioButton radio : Arrays.asList(enumOff, enumSafe, enumFull)) {
                 group.add(radio);
                 panel.add(radio);
             }
@@ -847,7 +850,8 @@ public final class GuiMain {
         }
 
         private void addLeft(JPanel parent, Component child, int gap) {
-            if (child instanceof JComponent component) {
+            if (child instanceof JComponent) {
+                JComponent component = (JComponent) child;
                 component.setAlignmentX(Component.LEFT_ALIGNMENT);
             }
             parent.add(child);
@@ -894,7 +898,7 @@ public final class GuiMain {
         }
 
         private void paintSwatches() {
-            for (JButton swatch : List.of(backgroundSwatch, surfaceSwatch, textSwatch,
+            for (JButton swatch : Arrays.asList(backgroundSwatch, surfaceSwatch, textSwatch,
                     accentSwatch)) {
                 swatch.setOpaque(true);
                 swatch.setContentAreaFilled(true);
@@ -909,31 +913,38 @@ public final class GuiMain {
         }
 
         private void paint(Component component) {
-            if (component instanceof JComponent jc) {
+            if (component instanceof JComponent) {
+                JComponent jc = (JComponent) component;
                 boolean card = Boolean.TRUE.equals(jc.getClientProperty(CARD));
-                if (component instanceof JPanel panel) {
+                if (component instanceof JPanel) {
+                    JPanel panel = (JPanel) component;
                     panel.setBackground(card ? surface : background);
                     panel.setOpaque(true);
                 }
-                if (component instanceof JScrollPane scroll) {
+                if (component instanceof JScrollPane) {
+                    JScrollPane scroll = (JScrollPane) component;
                     scroll.setBackground(card ? surface : background);
                     scroll.getViewport().setBackground(card ? surface : background);
                 }
-                if (component instanceof JTextArea area) {
+                if (component instanceof JTextArea) {
+                    JTextArea area = (JTextArea) component;
                     area.setBackground(card ? surface : background);
                     area.setForeground(textColor);
                     area.setCaretColor(textColor);
                 }
-                if (component instanceof JTextField field) {
+                if (component instanceof JTextField) {
+                    JTextField field = (JTextField) component;
                     field.setBackground(card ? surface : background);
                     field.setForeground(textColor);
                     field.setCaretColor(textColor);
                 }
-                if (component instanceof JEditorPane pane) {
+                if (component instanceof JEditorPane) {
+                    JEditorPane pane = (JEditorPane) component;
                     pane.setBackground(background);
                     pane.setForeground(textColor);
                 }
-                if (component instanceof JLabel label) {
+                if (component instanceof JLabel) {
+                    JLabel label = (JLabel) component;
                     label.setForeground(Boolean.TRUE.equals(label.getClientProperty(MUTED))
                             ? mutedColor : textColor);
                 }
@@ -941,16 +952,19 @@ public final class GuiMain {
                         || component instanceof JComboBox<?> || component instanceof JSpinner) {
                     jc.setForeground(textColor);
                     jc.setBackground(card ? surface : background);
-                } else if (component instanceof JButton button) {
+                } else if (component instanceof JButton) {
+                    JButton button = (JButton) component;
                     boolean accent = Boolean.TRUE.equals(button.getClientProperty(ACCENT));
                     button.setForeground(accent ? accentColor : textColor);
                 }
-                if (component instanceof JTabbedPane pane) {
+                if (component instanceof JTabbedPane) {
+                    JTabbedPane pane = (JTabbedPane) component;
                     pane.setBackground(background);
                     pane.setForeground(textColor);
                 }
             }
-            if (component instanceof Container container) {
+            if (component instanceof Container) {
+                Container container = (Container) component;
                 for (Component child : container.getComponents()) {
                     paint(child);
                 }
@@ -958,7 +972,8 @@ public final class GuiMain {
         }
 
         private void restyle(Component component) {
-            if (component instanceof JComponent jc) {
+            if (component instanceof JComponent) {
+                JComponent jc = (JComponent) component;
                 String role = (String) jc.getClientProperty(FONT);
                 Font current = jc.getFont();
                 if (current != null && !"html".equals(role)) {
@@ -980,7 +995,8 @@ public final class GuiMain {
                     }
                 }
             }
-            if (component instanceof Container container) {
+            if (component instanceof Container) {
+                Container container = (Container) component;
                 for (Component child : container.getComponents()) {
                     restyle(child);
                 }
@@ -993,7 +1009,7 @@ public final class GuiMain {
             JFileChooser chooser = new JFileChooser();
             chooser.setFileFilter(new FileNameExtensionFilter("JAR archives", "jar"));
             String last = prefs == null ? "" : prefs.get("dir", "");
-            if (!last.isBlank()) {
+            if (!last.trim().isEmpty()) {
                 chooser.setCurrentDirectory(new File(last));
             }
             if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
@@ -1040,9 +1056,9 @@ public final class GuiMain {
         }
 
         private void showProfile(ModProfile.Profile profile) {
-            String label = profile.modName().isBlank() ? profile.modId() : profile.modName();
-            String version = profile.version().isBlank() ? "" : " " + profile.version();
-            modName.setText(label.isBlank() ? "Plain jar" : label + version);
+            String label = blank(profile.modName()) ? profile.modId() : profile.modName();
+            String version = blank(profile.version()) ? "" : " " + profile.version();
+            modName.setText(blank(label) ? "Plain jar" : label + version);
 
             StringBuilder details = new StringBuilder(profile.loader());
             details.append(" \u00B7 ").append(profile.classCount()).append(" classes");
@@ -1076,14 +1092,15 @@ public final class GuiMain {
 
         private Path suggestedOutput() {
             if (input == null) {
-                return Path.of("mod-obf.jar");
+                return Paths.get("mod-obf.jar");
             }
             String name = input.getFileName().toString();
             String base = name.toLowerCase().endsWith(".jar")
                     ? name.substring(0, name.length() - 4)
                     : name;
             Path parent = input.toAbsolutePath().getParent();
-            return parent == null ? Path.of(base + "-obf.jar") : parent.resolve(base + "-obf.jar");
+            return parent == null ? Paths.get(base + "-obf.jar")
+                    : parent.resolve(base + "-obf.jar");
         }
 
         private void updateOutputLabel() {
@@ -1100,6 +1117,22 @@ public final class GuiMain {
 
         // ---------------------------------------------------------------- run
 
+        private static boolean blank(String value) {
+            return value == null || value.trim().isEmpty();
+        }
+
+        /** Non-empty, trimmed lines of a text area. */
+        private static List<String> textLines(String text) {
+            List<String> lines = new ArrayList<>();
+            for (String raw : text.split("\\R")) {
+                String value = raw.trim();
+                if (!value.isEmpty()) {
+                    lines.add(value);
+                }
+            }
+            return lines;
+        }
+
         private void runObfuscation(ActionEvent event) {
             if (input == null) {
                 log("choose an input file first");
@@ -1112,8 +1145,8 @@ public final class GuiMain {
             options.autodetect = autodetectBox.isSelected();
             options.layer = selectedLayer();
             options.strings = selectedStrings();
-            options.stringKey = keyModeBox.getSelectedItem() instanceof KeyMode mode
-                    ? mode : KeyMode.SEPARATE;
+            Object keyItem = keyModeBox.getSelectedItem();
+            options.stringKey = keyItem instanceof KeyMode ? (KeyMode) keyItem : KeyMode.SEPARATE;
             options.stringGroupSize = (Integer) groupSpinner.getValue();
             options.math = selectedMath();
             options.mathPin = selectedMathPin();
@@ -1132,12 +1165,9 @@ public final class GuiMain {
                 return;
             }
 
-            keepArea.getText().lines().map(String::trim).filter(s -> !s.isEmpty())
-                    .forEach(options.keepPatterns::add);
-            renameArea.getText().lines().map(String::trim).filter(s -> !s.isEmpty())
-                    .forEach(options.renamePatterns::add);
-            keepMembersArea.getText().lines().map(String::trim).filter(s -> !s.isEmpty())
-                    .forEach(options.keepMemberPatterns::add);
+            options.keepPatterns.addAll(textLines(keepArea.getText()));
+            options.renamePatterns.addAll(textLines(renameArea.getText()));
+            options.keepMemberPatterns.addAll(textLines(keepMembersArea.getText()));
 
             savePrefs();
             resultPanel.setVisible(false);
@@ -1374,10 +1404,18 @@ public final class GuiMain {
 
             int strings = prefs.getInt("strings", StringLayer.STRONG.id());
             switch (strings) {
-                case 0 -> stringOff.setSelected(true);
-                case 1 -> stringLight.setSelected(true);
-                case 3 -> stringInsane.setSelected(true);
-                default -> stringStrong.setSelected(true);
+                case 0:
+                    stringOff.setSelected(true);
+                    break;
+                case 1:
+                    stringLight.setSelected(true);
+                    break;
+                case 3:
+                    stringInsane.setSelected(true);
+                    break;
+                default:
+                    stringStrong.setSelected(true);
+                    break;
             }
 
             int keyMode = prefs.getInt("stringKey", KeyMode.SEPARATE.ordinal());
@@ -1388,10 +1426,18 @@ public final class GuiMain {
 
             int math = prefs.getInt("math", MathLayer.STRONG.id());
             switch (math) {
-                case 0 -> mathOff.setSelected(true);
-                case 1 -> mathLight.setSelected(true);
-                case 3 -> mathInsane.setSelected(true);
-                default -> mathStrong.setSelected(true);
+                case 0:
+                    mathOff.setSelected(true);
+                    break;
+                case 1:
+                    mathLight.setSelected(true);
+                    break;
+                case 3:
+                    mathInsane.setSelected(true);
+                    break;
+                default:
+                    mathStrong.setSelected(true);
+                    break;
             }
             mathPinBox.setSelected(prefs.getBoolean("mathPin", false));
             mathPinField.setText(prefs.get("mathPinCode", ""));
@@ -1399,29 +1445,55 @@ public final class GuiMain {
 
             int junk = prefs.getInt("junk", JunkLayer.STRONG.id());
             switch (junk) {
-                case 0 -> junkOff.setSelected(true);
-                case 1 -> junkLight.setSelected(true);
-                case 3 -> junkInsane.setSelected(true);
-                default -> junkStrong.setSelected(true);
+                case 0:
+                    junkOff.setSelected(true);
+                    break;
+                case 1:
+                    junkLight.setSelected(true);
+                    break;
+                case 3:
+                    junkInsane.setSelected(true);
+                    break;
+                default:
+                    junkStrong.setSelected(true);
+                    break;
             }
 
             int methods = prefs.getInt("methods", MemberLayer.OFF.id());
             switch (methods) {
-                case 1 -> methodSafe.setSelected(true);
-                case 2 -> methodFull.setSelected(true);
-                default -> methodOff.setSelected(true);
+                case 1:
+                    methodSafe.setSelected(true);
+                    break;
+                case 2:
+                    methodFull.setSelected(true);
+                    break;
+                default:
+                    methodOff.setSelected(true);
+                    break;
             }
             int fields = prefs.getInt("fields", MemberLayer.OFF.id());
             switch (fields) {
-                case 1 -> fieldSafe.setSelected(true);
-                case 2 -> fieldFull.setSelected(true);
-                default -> fieldOff.setSelected(true);
+                case 1:
+                    fieldSafe.setSelected(true);
+                    break;
+                case 2:
+                    fieldFull.setSelected(true);
+                    break;
+                default:
+                    fieldOff.setSelected(true);
+                    break;
             }
             int enums = prefs.getInt("enums", EnumLayer.OFF.id());
             switch (enums) {
-                case 1 -> enumSafe.setSelected(true);
-                case 2 -> enumFull.setSelected(true);
-                default -> enumOff.setSelected(true);
+                case 1:
+                    enumSafe.setSelected(true);
+                    break;
+                case 2:
+                    enumFull.setSelected(true);
+                    break;
+                default:
+                    enumOff.setSelected(true);
+                    break;
             }
         }
 

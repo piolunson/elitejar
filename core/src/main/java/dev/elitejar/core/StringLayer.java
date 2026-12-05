@@ -41,14 +41,30 @@ public enum StringLayer {
     /** Parses {@code off}, {@code light}, {@code strong} or {@code insane} (and a few aliases). */
     public static StringLayer fromId(String value) {
         String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        return switch (text) {
-            case "0", "off", "none" -> OFF;
-            case "1", "light", "easy", "low" -> LIGHT;
-            case "2", "strong", "normal", "medium" -> STRONG;
-            case "3", "insane", "hard", "max" -> INSANE;
-            default -> throw new IllegalArgumentException(
-                    "unknown string layer: " + value + " (use off, light, strong or insane)");
-        };
+        switch (text) {
+            case "0":
+            case "off":
+            case "none":
+                return OFF;
+            case "1":
+            case "light":
+            case "easy":
+            case "low":
+                return LIGHT;
+            case "2":
+            case "strong":
+            case "normal":
+            case "medium":
+                return STRONG;
+            case "3":
+            case "insane":
+            case "hard":
+            case "max":
+                return INSANE;
+            default:
+                throw new IllegalArgumentException(
+                        "unknown string layer: " + value + " (use off, light, strong or insane)");
+        }
     }
 
     @Override

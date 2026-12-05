@@ -35,12 +35,26 @@ public enum ClassLayer {
     /** Parses {@code off}, {@code 1} or {@code 2} (and a few aliases). */
     public static ClassLayer fromId(String value) {
         String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        return switch (text) {
-            case "0", "off", "none" -> OFF;
-            case "1", "layer1", "layer-1", "layer_1", "one" -> LAYER_1;
-            case "2", "layer2", "layer-2", "layer_2", "two" -> LAYER_2;
-            default -> throw new IllegalArgumentException(
-                    "unknown class layer: " + value + " (use off, 1 or 2)");
-        };
+        switch (text) {
+            case "0":
+            case "off":
+            case "none":
+                return OFF;
+            case "1":
+            case "layer1":
+            case "layer-1":
+            case "layer_1":
+            case "one":
+                return LAYER_1;
+            case "2":
+            case "layer2":
+            case "layer-2":
+            case "layer_2":
+            case "two":
+                return LAYER_2;
+            default:
+                throw new IllegalArgumentException(
+                        "unknown class layer: " + value + " (use off, 1 or 2)");
+        }
     }
 }

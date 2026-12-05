@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,7 +19,24 @@ import java.util.Set;
  */
 public final class KeepDetector {
 
-    public record Scan(Map<String, String> kept, List<String> warnings) {
+    /** Classes autodetection keeps, plus the warnings it collected. */
+    public static final class Scan {
+
+        private final Map<String, String> kept;
+        private final List<String> warnings;
+
+        public Scan(Map<String, String> kept, List<String> warnings) {
+            this.kept = kept;
+            this.warnings = warnings;
+        }
+
+        public Map<String, String> kept() {
+            return kept;
+        }
+
+        public List<String> warnings() {
+            return warnings;
+        }
     }
 
     private KeepDetector() {
@@ -136,7 +154,7 @@ public final class KeepDetector {
         JsonElement accessWidener = root.get("accessWidener");
         if (accessWidener != null && accessWidener.isJsonPrimitive()) {
             String file = accessWidener.getAsString();
-            if (!file.isBlank()) {
+            if (file != null && !file.trim().isEmpty()) {
                 warnings.add("access widener: " + file + " (classes from it are kept)");
             }
         }
@@ -151,7 +169,7 @@ public final class KeepDetector {
         try {
             JsonObject root = JsonParser.parseString(text(data)).getAsJsonObject();
             String pkg = root.has("package") ? root.get("package").getAsString() : "";
-            for (String group : List.of("mixins", "client", "server")) {
+            for (String group : Arrays.asList("mixins", "client", "server")) {
                 JsonElement element = root.get(group);
                 if (element == null || !element.isJsonArray()) {
                     continue;

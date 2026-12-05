@@ -7,6 +7,7 @@ import org.objectweb.asm.Opcodes;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -36,15 +37,15 @@ import java.util.Set;
  */
 final class MemberRenamer {
 
-    private static final Set<String> PROTECTED_METHODS = Set.of(
+    private static final Set<String> PROTECTED_METHODS = setOf(
             "equals", "hashCode", "toString", "clone", "finalize", "getClass", "wait", "notify",
             "notifyAll", "readObject", "writeObject", "readResolve", "writeReplace",
             "readObjectNoData", "values", "valueOf", "main");
 
-    private static final Set<String> PROTECTED_FIELDS = Set.of(
+    private static final Set<String> PROTECTED_FIELDS = setOf(
             "serialVersionUID", "$VALUES", "$assertionsDisabled");
 
-    private static final List<String> SKIP_ANNOTATIONS = List.of(
+    private static final List<String> SKIP_ANNOTATIONS = Arrays.asList(
             "Lorg/spongepowered/asm/mixin/",
             "Lkotlin/",
             "Lcom/google/gson/annotations/");
@@ -55,21 +56,85 @@ final class MemberRenamer {
     private MemberRenamer() {
     }
 
+    private static Set<String> setOf(String... values) {
+        return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(values)));
+    }
+
     /** Members that mod metadata or an access widener needs by their original name. */
-    record Keeps(Set<MemberRef> methods, Set<String> methodNames, Set<MemberRef> fields) {
+    static final class Keeps {
+
+        private final Set<MemberRef> methods;
+        private final Set<String> methodNames;
+        private final Set<MemberRef> fields;
+
+        Keeps(Set<MemberRef> methods, Set<String> methodNames, Set<MemberRef> fields) {
+            this.methods = methods;
+            this.methodNames = methodNames;
+            this.fields = fields;
+        }
+
+        Set<MemberRef> methods() {
+            return methods;
+        }
+
+        Set<String> methodNames() {
+            return methodNames;
+        }
+
+        Set<MemberRef> fields() {
+            return fields;
+        }
 
         static Keeps empty() {
-            return new Keeps(Set.of(), Set.of(), Set.of());
+            return new Keeps(Collections.<MemberRef>emptySet(),
+                    Collections.<String>emptySet(), Collections.<MemberRef>emptySet());
         }
     }
 
     /** The finished rename tables plus the data needed to resolve inherited references. */
-    record Result(MemberIndex index, Map<MemberRef, String> methods,
-                  Map<MemberRef, String> fields, int blockedGroups,
-                  int enums, int enumConstants) {
+    static final class Result {
+
+        private final MemberIndex index;
+        private final Map<MemberRef, String> methods;
+        private final Map<MemberRef, String> fields;
+        private final int blockedGroups;
+        private final int enums;
+        private final int enumConstants;
+
+        Result(MemberIndex index, Map<MemberRef, String> methods,
+               Map<MemberRef, String> fields, int blockedGroups,
+               int enums, int enumConstants) {
+            this.index = index;
+            this.methods = methods;
+            this.fields = fields;
+            this.blockedGroups = blockedGroups;
+            this.enums = enums;
+            this.enumConstants = enumConstants;
+        }
+
+        Map<MemberRef, String> methods() {
+            return methods;
+        }
+
+        Map<MemberRef, String> fields() {
+            return fields;
+        }
+
+        int blockedGroups() {
+            return blockedGroups;
+        }
+
+        int enums() {
+            return enums;
+        }
+
+        int enumConstants() {
+            return enumConstants;
+        }
 
         static Result empty(MemberIndex index) {
-            return new Result(index, Map.of(), Map.of(), 0, 0, 0);
+            return new Result(index, Collections.<MemberRef, String>emptyMap(),
+                    Collections.<MemberRef, String>emptyMap(), 0, 0, 0);
         }
 
         boolean isEmpty() {
@@ -131,7 +196,7 @@ final class MemberRenamer {
         }
         Keeps keeps = scanKeeps(entries);
         Renames methodRenames = methods == MemberLayer.OFF
-                ? new Renames(Map.of(), 0)
+                ? new Renames(Collections.<MemberRef, String>emptyMap(), 0)
                 : renameMethods(index, keptClasses, keeps, opts, methods);
         Map<MemberRef, String> fieldNames = new LinkedHashMap<>();
         int blocked = methodRenames.blocked();
@@ -421,7 +486,7 @@ final class MemberRenamer {
     private static String nextName(NameGenerator generator, String descriptor,
                                    Map<String, Set<String>> originalNames,
                                    Map<String, Set<String>> assigned) {
-        Set<String> taken = originalNames.getOrDefault(descriptor, Set.of());
+        Set<String> taken = originalNames.getOrDefault(descriptor, Collections.emptySet());
         Set<String> used = assigned.computeIfAbsent(descriptor, key -> new HashSet<>());
         while (true) {
             String name = generator.next();
@@ -510,11 +575,15 @@ final class MemberRenamer {
             String member = parts[3];
             String descriptor = parts[4];
             switch (parts[1]) {
-                case "method" -> methods.add(new MemberRef(owner, member, descriptor));
-                case "field" -> fields.add(new MemberRef(owner, member, descriptor));
-                default -> {
+                case "method":
+                    methods.add(new MemberRef(owner, member, descriptor));
+                    break;
+                case "field":
+                    fields.add(new MemberRef(owner, member, descriptor));
+                    break;
+                default:
                     // class-level entries are handled by KeepDetector
-                }
+                    break;
             }
         }
     }
@@ -523,10 +592,48 @@ final class MemberRenamer {
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
-    private record Renames(Map<MemberRef, String> names, int blocked) {
+    private static final class Renames {
+
+        private final Map<MemberRef, String> names;
+        private final int blocked;
+
+        Renames(Map<MemberRef, String> names, int blocked) {
+            this.names = names;
+            this.blocked = blocked;
+        }
+
+        Map<MemberRef, String> names() {
+            return names;
+        }
+
+        int blocked() {
+            return blocked;
+        }
     }
 
-    private record EnumRenames(Map<MemberRef, String> names, int enums, int constants) {
+    private static final class EnumRenames {
+
+        private final Map<MemberRef, String> names;
+        private final int enums;
+        private final int constants;
+
+        EnumRenames(Map<MemberRef, String> names, int enums, int constants) {
+            this.names = names;
+            this.enums = enums;
+            this.constants = constants;
+        }
+
+        Map<MemberRef, String> names() {
+            return names;
+        }
+
+        int enums() {
+            return enums;
+        }
+
+        int constants() {
+            return constants;
+        }
     }
 
     /** Union-find over override groups (same name and descriptor across the jar's hierarchy). */

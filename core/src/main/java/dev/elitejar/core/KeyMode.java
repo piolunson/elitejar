@@ -51,15 +51,35 @@ public enum KeyMode {
      */
     public static KeyMode fromId(String value) {
         String text = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-        return switch (text) {
-            case "0", "seed", "global", "one" -> SEED;
-            case "1", "separate", "per-class", "perclass", "each", "own" -> SEPARATE;
-            case "2", "category", "package", "group" -> CATEGORY;
-            case "3", "name", "file", "filename", "file-name" -> NAME;
-            default -> throw new IllegalArgumentException(
-                    "unknown string key mode: " + value
-                            + " (use seed, separate, category or name)");
-        };
+        switch (text) {
+            case "0":
+            case "seed":
+            case "global":
+            case "one":
+                return SEED;
+            case "1":
+            case "separate":
+            case "per-class":
+            case "perclass":
+            case "each":
+            case "own":
+                return SEPARATE;
+            case "2":
+            case "category":
+            case "package":
+            case "group":
+                return CATEGORY;
+            case "3":
+            case "name":
+            case "file":
+            case "filename":
+            case "file-name":
+                return NAME;
+            default:
+                throw new IllegalArgumentException(
+                        "unknown string key mode: " + value
+                                + " (use seed, separate, category or name)");
+        }
     }
 
     @Override

@@ -9,6 +9,8 @@ import org.objectweb.asm.Opcodes;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,15 +31,113 @@ final class MemberIndex {
 
     static final String OBJECT = "java/lang/Object";
 
-    record MethodModel(String name, String descriptor, int access, Set<String> annotations) {
+    static final class MethodModel {
+
+        private final String name;
+        private final String descriptor;
+        private final int access;
+        private final Set<String> annotations;
+
+        MethodModel(String name, String descriptor, int access, Set<String> annotations) {
+            this.name = name;
+            this.descriptor = descriptor;
+            this.access = access;
+            this.annotations = annotations;
+        }
+
+        String name() {
+            return name;
+        }
+
+        String descriptor() {
+            return descriptor;
+        }
+
+        int access() {
+            return access;
+        }
+
+        Set<String> annotations() {
+            return annotations;
+        }
     }
 
-    record FieldModel(String name, String descriptor, int access, Set<String> annotations) {
+    static final class FieldModel {
+
+        private final String name;
+        private final String descriptor;
+        private final int access;
+        private final Set<String> annotations;
+
+        FieldModel(String name, String descriptor, int access, Set<String> annotations) {
+            this.name = name;
+            this.descriptor = descriptor;
+            this.access = access;
+            this.annotations = annotations;
+        }
+
+        String name() {
+            return name;
+        }
+
+        String descriptor() {
+            return descriptor;
+        }
+
+        int access() {
+            return access;
+        }
+
+        Set<String> annotations() {
+            return annotations;
+        }
     }
 
-    record ClassModel(String name, int access, String superName, List<String> interfaces,
-                      List<MethodModel> methods, List<FieldModel> fields,
-                      Set<String> annotations) {
+    static final class ClassModel {
+
+        private final String name;
+        private final int access;
+        private final String superName;
+        private final List<String> interfaces;
+        private final List<MethodModel> methods;
+        private final List<FieldModel> fields;
+        private final Set<String> annotations;
+
+        ClassModel(String name, int access, String superName, List<String> interfaces,
+                   List<MethodModel> methods, List<FieldModel> fields,
+                   Set<String> annotations) {
+            this.name = name;
+            this.access = access;
+            this.superName = superName;
+            this.interfaces = interfaces;
+            this.methods = methods;
+            this.fields = fields;
+            this.annotations = annotations;
+        }
+
+        String name() {
+            return name;
+        }
+
+        int access() {
+            return access;
+        }
+
+        String superName() {
+            return superName;
+        }
+
+        List<String> interfaces() {
+            return interfaces;
+        }
+
+        List<MethodModel> methods() {
+            return methods;
+        }
+
+        List<FieldModel> fields() {
+            return fields;
+        }
 
         boolean hasAnnotation(String descriptor) {
             return annotations.contains(descriptor);
@@ -99,7 +199,7 @@ final class MemberIndex {
         Deque<String> queue = new ArrayDeque<>();
         ClassModel model = model(internalName);
         if (model == null) {
-            return List.of();
+            return Collections.emptyList();
         }
         if (model.superName() != null) {
             queue.add(model.superName());
@@ -190,7 +290,7 @@ final class MemberIndex {
         private String name;
         private int access;
         private String superName;
-        private List<String> interfaces = List.of();
+        private List<String> interfaces = Collections.emptyList();
         private final Set<String> annotations = new HashSet<>();
         private final List<MethodModel> methods = new ArrayList<>();
         private final List<FieldModel> fields = new ArrayList<>();
@@ -205,7 +305,8 @@ final class MemberIndex {
             this.name = name;
             this.access = access;
             this.superName = superName;
-            this.interfaces = interfaces == null ? List.of() : List.of(interfaces);
+            this.interfaces = interfaces == null
+                    ? Collections.<String>emptyList() : Arrays.asList(interfaces);
         }
 
         @Override

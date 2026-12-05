@@ -34,14 +34,18 @@ final class GlobMatcher {
         for (int i = 0; i < glob.length(); i++) {
             char c = glob.charAt(i);
             switch (c) {
-                case '*' -> regex.append(".*");
-                case '?' -> regex.append('.');
-                default -> {
+                case '*':
+                    regex.append(".*");
+                    break;
+                case '?':
+                    regex.append('.');
+                    break;
+                default:
                     if ("\\.[]{}()<>+-=!|^$".indexOf(c) >= 0) {
                         regex.append('\\');
                     }
                     regex.append(c);
-                }
+                    break;
             }
         }
         return regex.toString();

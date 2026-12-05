@@ -10,6 +10,15 @@ java {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
+}
+
+// The obfuscator itself has to run on whatever Java the user has, so the shipped classes target
+// Java 8 (class file version 52). The tests run on the toolchain JDK and may use newer syntax.
+tasks.named<JavaCompile>("compileJava") {
+    options.release.set(8)
+}
+
+tasks.named<JavaCompile>("compileTestJava") {
     options.release.set(17)
 }
 

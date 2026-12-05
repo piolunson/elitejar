@@ -5,11 +5,14 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -58,7 +61,8 @@ public final class Obfuscator {
 
         KeepDetector.Scan scan = opts.autodetect
                 ? KeepDetector.scan(entries)
-                : new KeepDetector.Scan(Map.of(), List.of());
+                : new KeepDetector.Scan(Collections.<String, String>emptyMap(),
+                        Collections.<String>emptyList());
         List<String> warnings = new ArrayList<>(scan.warnings());
 
         List<String> names = new ArrayList<>(classIndex.keySet());
@@ -215,7 +219,8 @@ public final class Obfuscator {
 
         Map<String, String> mappingView = Collections.unmodifiableMap(new LinkedHashMap<>(mapping));
         return new ObfuscationResult(output, mappingFile, names.size(), mapping.size(),
-                !opts.dryRun, mappingView, List.copyOf(warnings));
+                !opts.dryRun, mappingView,
+                Collections.unmodifiableList(new ArrayList<>(warnings)));
     }
 
     /**
@@ -226,7 +231,7 @@ public final class Obfuscator {
     private static String contentName(byte[] classBytes, String internalName, Set<String> taken) {
         String hash = HashPath.sha256(classBytes);
         while (!taken.add(hash)) {
-            hash = HashPath.sha256(List.of(hash, internalName));
+            hash = HashPath.sha256(Arrays.asList(hash, internalName));
         }
         return hash;
     }
@@ -251,7 +256,7 @@ public final class Obfuscator {
 
     static boolean isProtected(String internalName, List<String> prefixes) {
         for (String raw : prefixes) {
-            if (raw == null || raw.isBlank()) {
+            if (raw == null || raw.trim().isEmpty()) {
                 continue;
             }
             String prefix = raw.trim().replace('.', '/');
@@ -274,8 +279,8 @@ public final class Obfuscator {
                 if (entry.isDirectory()) {
                     continue;
                 }
-                try (var in = zip.getInputStream(entry)) {
-                    entries.put(entry.getName(), in.readAllBytes());
+                try (InputStream in = zip.getInputStream(entry)) {
+                    entries.put(entry.getName(), readAll(in));
                 }
             }
         }
@@ -389,7 +394,39 @@ public final class Obfuscator {
         return output.resolveSibling(base + ".mapping.txt");
     }
 
-    private record ClassEntry(String entryName, String versionPrefix, String internalName) {
+    private static final class ClassEntry {
+
+        private final String entryName;
+        private final String versionPrefix;
+        private final String internalName;
+
+        ClassEntry(String entryName, String versionPrefix, String internalName) {
+            this.entryName = entryName;
+            this.versionPrefix = versionPrefix;
+            this.internalName = internalName;
+        }
+
+        String entryName() {
+            return entryName;
+        }
+
+        String versionPrefix() {
+            return versionPrefix;
+        }
+
+        String internalName() {
+            return internalName;
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) > 0) {
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     private static final class MapRemapper extends Remapper {

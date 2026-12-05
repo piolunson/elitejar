@@ -204,12 +204,14 @@ final class MathEncryptor {
 
         @Override
         public void visitLdcInsn(Object value) {
-            if (value instanceof Integer number) {
+            if (value instanceof Integer) {
+                int number = (Integer) value;
                 emitInt(out, number, layer, randomFor(number));
                 count[0]++;
                 return;
             }
-            if (value instanceof Long number) {
+            if (value instanceof Long) {
+                long number = (Long) value;
                 emitLong(out, number, layer, randomFor(number));
                 count[0]++;
                 return;
@@ -222,14 +224,15 @@ final class MathEncryptor {
 
     private static void emitInt(MethodVisitor mv, int value, MathLayer layer, Random random) {
         switch (layer) {
-            case LIGHT -> {
+            case LIGHT: {
                 int a = nonZeroInt(random);
                 int b = a ^ value;
                 pushInt(mv, a);
                 pushInt(mv, b);
                 mv.visitInsn(Opcodes.IXOR);
+                break;
             }
-            case STRONG -> {
+            case STRONG: {
                 int a = nonZeroInt(random);
                 int b = nonZeroInt(random);
                 int c = value - a * b;
@@ -238,8 +241,9 @@ final class MathEncryptor {
                 mv.visitInsn(Opcodes.IMUL);
                 pushInt(mv, c);
                 mv.visitInsn(Opcodes.IADD);
+                break;
             }
-            default -> {
+            default: {
                 int a = nonZeroInt(random);
                 int b = nonZeroInt(random);
                 int product = a * b;
@@ -252,20 +256,22 @@ final class MathEncryptor {
                 mv.visitInsn(Opcodes.IADD);
                 pushInt(mv, d);
                 mv.visitInsn(Opcodes.IXOR);
+                break;
             }
         }
     }
 
     private static void emitLong(MethodVisitor mv, long value, MathLayer layer, Random random) {
         switch (layer) {
-            case LIGHT -> {
+            case LIGHT: {
                 long a = nonZeroLong(random);
                 long b = a ^ value;
                 pushLong(mv, a);
                 pushLong(mv, b);
                 mv.visitInsn(Opcodes.LXOR);
+                break;
             }
-            case STRONG -> {
+            case STRONG: {
                 long a = nonZeroLong(random);
                 long b = nonZeroLong(random);
                 long c = value - a * b;
@@ -274,8 +280,9 @@ final class MathEncryptor {
                 mv.visitInsn(Opcodes.LMUL);
                 pushLong(mv, c);
                 mv.visitInsn(Opcodes.LADD);
+                break;
             }
-            default -> {
+            default: {
                 long a = nonZeroLong(random);
                 long b = nonZeroLong(random);
                 long product = a * b;
@@ -288,6 +295,7 @@ final class MathEncryptor {
                 mv.visitInsn(Opcodes.LADD);
                 pushLong(mv, d);
                 mv.visitInsn(Opcodes.LXOR);
+                break;
             }
         }
     }

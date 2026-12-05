@@ -4,11 +4,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,17 +28,75 @@ import java.util.zip.ZipFile;
  */
 public final class ModProfile {
 
-    public record Profile(
-            String loader,
-            String modId,
-            String modName,
-            String version,
-            int classCount,
-            int entrypointCount,
-            int mixinCount,
-            String accessWidener,
-            Map<String, String> kept,
-            List<String> warnings) {
+    /** What one jar looked like before obfuscation. */
+    public static final class Profile {
+
+        private final String loader;
+        private final String modId;
+        private final String modName;
+        private final String version;
+        private final int classCount;
+        private final int entrypointCount;
+        private final int mixinCount;
+        private final String accessWidener;
+        private final Map<String, String> kept;
+        private final List<String> warnings;
+
+        public Profile(String loader, String modId, String modName, String version,
+                       int classCount, int entrypointCount, int mixinCount,
+                       String accessWidener, Map<String, String> kept,
+                       List<String> warnings) {
+            this.loader = loader;
+            this.modId = modId;
+            this.modName = modName;
+            this.version = version;
+            this.classCount = classCount;
+            this.entrypointCount = entrypointCount;
+            this.mixinCount = mixinCount;
+            this.accessWidener = accessWidener;
+            this.kept = kept;
+            this.warnings = warnings;
+        }
+
+        public String loader() {
+            return loader;
+        }
+
+        public String modId() {
+            return modId;
+        }
+
+        public String modName() {
+            return modName;
+        }
+
+        public String version() {
+            return version;
+        }
+
+        public int classCount() {
+            return classCount;
+        }
+
+        public int entrypointCount() {
+            return entrypointCount;
+        }
+
+        public int mixinCount() {
+            return mixinCount;
+        }
+
+        public String accessWidener() {
+            return accessWidener;
+        }
+
+        public Map<String, String> kept() {
+            return kept;
+        }
+
+        public List<String> warnings() {
+            return warnings;
+        }
 
         /** True when the jar carries loader metadata. */
         public boolean isMod() {
@@ -69,7 +129,7 @@ public final class ModProfile {
                 }
                 if (isMetadata(name)) {
                     try (InputStream in = zip.getInputStream(entry)) {
-                        meta.put(name, in.readAllBytes());
+                        meta.put(name, readAll(in));
                     }
                 }
             }
@@ -135,12 +195,13 @@ public final class ModProfile {
             version = firstGroup(VERSION, toml);
         }
 
-        if (modName.isBlank()) {
+        if (modName == null || modName.trim().isEmpty()) {
             modName = modId;
         }
 
         return new Profile(loader, modId, modName, version, classCount, entrypoints,
-                mixins.size(), accessWidener, scan.kept(), List.copyOf(warnings));
+                mixins.size(), accessWidener, scan.kept(),
+                Collections.unmodifiableList(new ArrayList<>(warnings)));
     }
 
     private static boolean isMetadata(String name) {
@@ -228,6 +289,16 @@ public final class ModProfile {
     private static String firstGroup(Pattern pattern, String text) {
         Matcher matcher = pattern.matcher(text);
         return matcher.find() ? matcher.group(1).trim() : "";
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) > 0) {
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     private static String text(byte[] bytes) {

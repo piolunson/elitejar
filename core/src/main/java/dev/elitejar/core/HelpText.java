@@ -1,5 +1,6 @@
 package dev.elitejar.core;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -8,25 +9,32 @@ import java.util.List;
  */
 public final class HelpText {
 
-    public static final List<String> LANGUAGES = List.of("English", "Polski", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439");
+    public static final List<String> LANGUAGES =
+            Arrays.asList("English", "Polski", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439");
 
     private HelpText() {
     }
 
     public static String languageId(int index) {
-        return switch (index) {
-            case 1 -> "pl";
-            case 2 -> "ru";
-            default -> "en";
-        };
+        switch (index) {
+            case 1:
+                return "pl";
+            case 2:
+                return "ru";
+            default:
+                return "en";
+        }
     }
 
     public static String html(String language) {
-        return switch (language == null ? "en" : language) {
-            case "pl" -> POLISH;
-            case "ru" -> RUSSIAN;
-            default -> ENGLISH;
-        };
+        switch (language == null ? "en" : language) {
+            case "pl":
+                return POLISH;
+            case "ru":
+                return RUSSIAN;
+            default:
+                return ENGLISH;
+        }
     }
 
     public static String plain(String language) {
